@@ -39,7 +39,10 @@ FORBIDDEN_SUFFIXES = {
 # sound, provenance in `THIRD_PARTY_NOTICES.md`. The two ".m4a" files are the
 # landing page's voice demos (owner, 07/10): a short paragraph each, rendered by the
 # app's own models, plus the paid-voice samples from each provider's stock
-# voice; provenance in `assets/voice-demos/README.md`. A re-export or re-render
+# voice; provenance in `assets/voice-demos/README.md`. The fourteen VoxCPM2
+# reference clips (owner, 14/11) are designed voices, no one's recording:
+# each voice IS its clip, so the engine cannot speak it without the file;
+# provenance in `THIRD_PARTY_NOTICES.md`. A re-export or re-render
 # changes the hash and has to come back here, which is the review it
 # deserves.
 PUBLIC_MODEL_ASSETS = {
@@ -55,6 +58,20 @@ PUBLIC_MODEL_ASSETS = {
     "assets/voice-demos/openai-en.m4a": "40fc42f5b5c662d8fdca53b638aa17b5a17d20a955ede75de165e96ba7bf5d48",
     "assets/voice-demos/elevenlabs-vi.m4a": "c1a420338784a85d60b59edd154053fb6f78f0fe988ef749407f4f82db83dea9",
     "assets/voice-demos/elevenlabs-en.m4a": "2db6acbfcca18753e0e73100591d2711bbdb51dcb89cff68c919652c1fa6b50b",
+    "src/vieneu_reader/speech/voxcpm/voices/ba-lan.wav": "c34bec4e1a662c1fa23ea601cae6c406504322ae4700b5b86ad330ab3855a30b",
+    "src/vieneu_reader/speech/voxcpm/voices/bao-lam.wav": "28ca5daa2f448fa5850680f0a02aebb5a68f8e6ee748278d7e93a46f78db6973",
+    "src/vieneu_reader/speech/voxcpm/voices/diem-my.wav": "07a575ea2c71711b8cd6c5010c665c709dd8e4fd9402824df904aafcfde72be3",
+    "src/vieneu_reader/speech/voxcpm/voices/gia-phong.wav": "998604b21a6195914371633aa3328f111458bf86538483b176fec550f84f36cf",
+    "src/vieneu_reader/speech/voxcpm/voices/ha-vy.wav": "0753e13c4f59b59fa3317f2afc7de9d9f99dbbaea34f5b6fa8c6e10c3cd39a47",
+    "src/vieneu_reader/speech/voxcpm/voices/hoai-thuong.wav": "88b2e0a7c0210d7a5f058bd3c62c9d251b52f5238c3e1425560275bfbd178224",
+    "src/vieneu_reader/speech/voxcpm/voices/hoang-nam.wav": "24ac4607a30b86b86a569170e42728ea696d51cbbc4406604004bde04fb579ff",
+    "src/vieneu_reader/speech/voxcpm/voices/khai-minh.wav": "70c837820076fc07d80d678ea8808b2fa01e84660122aedcfdb49231d4b67f4d",
+    "src/vieneu_reader/speech/voxcpm/voices/minh-khoi.wav": "344aa5a2b7808154b96f461f06063ecec05313d9e547f532ba4a9390f8a33b3d",
+    "src/vieneu_reader/speech/voxcpm/voices/ngoc-tram.wav": "4b6d3c0512f10da612784d8f10a6e2f1959a48712a41450d39a46deba688e924",
+    "src/vieneu_reader/speech/voxcpm/voices/ong-khang.wav": "f2b4aa979af52dcb4ce4204feeca3e31f210852591edcd3a81643bac86cee980",
+    "src/vieneu_reader/speech/voxcpm/voices/tan-loc.wav": "4b070c310e67f2e24706b077f9bc0c629e5eac14ca886a74e51b88694c4a78d3",
+    "src/vieneu_reader/speech/voxcpm/voices/thanh-van.wav": "503ceab2224be4394f6984a9864b7ca9d13c2059d791ac73def5ba0b8c054caf",
+    "src/vieneu_reader/speech/voxcpm/voices/thu-ha.wav": "0ffe2f3364ebdd60954382595480957436a39ffa1793621413a8194eb2c95edf",
 }
 FORBIDDEN_BUNDLE_NAMES = {
     "QtVirtualKeyboard",

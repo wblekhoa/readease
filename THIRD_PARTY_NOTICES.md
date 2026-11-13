@@ -141,6 +141,16 @@ output, and this app is non-commercial. The public-release audit pins each
 file by hash (`scripts/audit-public-release.py`), so a re-render is a
 reviewed change, not a silent one.
 
+Fourteen short clips give the VoxCPM2 voices their sound
+(`src/vieneu_reader/speech/voxcpm/voices/`, about 7.6 MB together, mono
+48 kHz, each saying the same Vietnamese sentence). Each was designed on
+13/11/2026 with **VoxCPM2** (OpenBMB, Apache-2.0; run as the
+`mlx-community/VoxCPM2-8bit` conversion) from a written description of a
+speaker, then chosen by the maintainer by ear. They are not recordings of
+anyone. The VoxCPM2 model and its runtime are not in the bundle: they are
+downloaded separately onto the reader's Mac. The public-release audit pins
+each clip by hash, like the chimes.
+
 ### Optional, off by default, never bundled
 
 A reader who enters their own key can read with **OpenAI** or **ElevenLabs**

@@ -29,6 +29,48 @@ struct Voice {
     /// unknown; the shell must not infer it from a voice name.
     #[serde(skip_serializing_if = "Option::is_none")]
     gender: Option<String>,
+    /// The engine that speaks it ("vieneu", "kokoro", "voxcpm", or a paid
+    /// provider). Missing, the shell files the voice under VieNeu, so every
+    /// other local engine's voices would vanish into that group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
+}
+
+/// One voice as the engine lists it, field for field.
+fn voice_from(voice: &serde_json::Value) -> Voice {
+    Voice {
+        id: voice["id"].as_str().unwrap_or_default().to_string(),
+        label: voice["label"].as_str().unwrap_or_default().to_string(),
+        languages: voice["languages"]
+            .as_array()
+            .map(|tags| {
+                tags.iter()
+                    .filter_map(|tag| tag.as_str())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        gender: voice["gender"].as_str().map(str::to_string),
+        engine: voice["engine"].as_str().map(str::to_string),
+    }
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::voice_from;
+    #[test]
+    fn the_engine_and_gender_reach_the_page_and_a_missing_one_stays_missing() {
+        let listed = serde_json::json!({
+            "id": "voxcpm:bao-lam", "label": "Bảo Lâm", "languages": ["vi", "en"],
+            "gender": "male", "engine": "voxcpm", "paid": false,
+        });
+        let page = serde_json::to_value(voice_from(&listed)).unwrap();
+        assert_eq!(page["engine"], "voxcpm");
+        assert_eq!(page["gender"], "male");
+        assert_eq!(page["languages"], serde_json::json!(["vi", "en"]));
+        let bare = serde_json::to_value(voice_from(&serde_json::json!({"id": "adam", "label": "Adam"}))).unwrap();
+        assert!(bare.get("engine").is_none() && bare.get("gender").is_none());
+    }
 }
 
 type Engine = Arc<EngineClient>;
@@ -202,20 +244,7 @@ fn engine_voices(engine: tauri::State<EngineSlot>) -> Result<Vec<Voice>, String>
         .as_array()
         .ok_or("voices missing")?
         .iter()
-        .map(|voice| Voice {
-            id: voice["id"].as_str().unwrap_or_default().to_string(),
-            label: voice["label"].as_str().unwrap_or_default().to_string(),
-            languages: voice["languages"]
-                .as_array()
-                .map(|tags| {
-                    tags.iter()
-                        .filter_map(|tag| tag.as_str())
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default(),
-            gender: voice["gender"].as_str().map(str::to_string),
-        })
+        .map(voice_from)
         .collect();
     Ok(voices)
 }
