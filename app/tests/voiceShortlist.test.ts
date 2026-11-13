@@ -20,6 +20,8 @@ import {
   voiceDescriptionShown,
   voiceGender,
   voiceGroups,
+  engineOf,
+  isLocalEngine,
   voiceName,
   vouchedFor,
 } from "../src/ui/voiceShortlist.ts";
@@ -153,10 +155,11 @@ test("provider, gender and search filters combine instead of replacing each othe
     { id: "openai:tts-1:nova", label: "Nova · OpenAI" },
     { id: "elevenlabs:model:nhu", label: "Nhu · ElevenLabs", gender: "female" as const },
   ];
-  const source = (id: string) => id.includes(":") ? id.split(":")[0] : "local";
+  // The source is the engine that speaks the voice (owner 13/11).
+  const source = (id: string) => id.includes(":") ? id.split(":")[0] : "vieneu";
 
   assert.deepEqual(
-    voices.filter((voice) => matchesVoiceFilters(voice, "", source(voice.id), "local", "female")).map((voice) => voice.id),
+    voices.filter((voice) => matchesVoiceFilters(voice, "", source(voice.id), "vieneu", "female")).map((voice) => voice.id),
     ["local-f"],
   );
   assert.deepEqual(
@@ -402,42 +405,54 @@ test("giọng yêu thích đứng đầu, mỗi phần giữ thứ tự vốn c�
   assert.deepEqual(favoritesFirst(CATALOGUE.slice(0, 2), ["c"]).map((voice) => voice.id), ["a", "b"]);
 });
 
-/* The Voice picker's groups (HIG 3.13, owner 26/09): the same three the
-   select had - favourites, then this Mac, then the paid ones - and a group
-   is only named when there is more than one. */
+/* The Voice picker's groups (HIG 3.13, owner 26/09; by engine since owner
+   13/11: "phân chia rõ/minh bạch voice của các engine khác nhau"):
+   favourites, then one group per engine - this Mac's first, then the paid
+   ones - and a group is only named when there is more than one. */
 const ALLOY = { id: "openai:gpt-4o-mini-tts:alloy", label: "Alloy · OpenAI" };
+const HEART = { id: "af_heart", label: "Heart — Nữ · Mỹ", engine: "kokoro" };
 const grouped = (groups: ReturnType<typeof voiceGroups>) => groups.map((group) => [group.kind, group.voices.map((voice) => voice.id)]);
 
-test("ô chọn giọng: yêu thích một nhóm trên cùng, rồi trên máy, rồi API", () => {
-  assert.deepEqual(grouped(voiceGroups([...CATALOGUE, ALLOY], ["c"])), [
+test("ô chọn giọng: yêu thích một nhóm trên cùng, rồi từng engine trên máy, rồi API", () => {
+  assert.deepEqual(grouped(voiceGroups([...CATALOGUE, HEART, ALLOY], ["c"])), [
     ["starred", ["c"]],
-    ["local", ["a", "b"]],
-    ["paid", [ALLOY.id]],
+    ["vieneu", ["a", "b"]],
+    ["kokoro", [HEART.id]],
+    ["openai", [ALLOY.id]],
   ]);
 });
 
 test("ô chọn giọng: nhóm rỗng thì không có, kể cả khi mọi giọng trả phí đều là yêu thích", () => {
   assert.deepEqual(grouped(voiceGroups([...CATALOGUE, ALLOY], ["c", ALLOY.id])), [
     ["starred", ["c", ALLOY.id]],
-    ["local", ["a", "b"]],
+    ["vieneu", ["a", "b"]],
   ]);
   assert.deepEqual(grouped(voiceGroups(CATALOGUE, ["a", "b", "c"])), [["starred", ["a", "b", "c"]]]);
 });
 
-test("ô chọn giọng: không yêu thích, một nguồn thì một danh sách không tên nhóm", () => {
+test("ô chọn giọng: không yêu thích, một engine thì một danh sách không tên nhóm", () => {
   assert.deepEqual(grouped(voiceGroups(CATALOGUE, [])), [["all", ["a", "b", "c"]]]);
-  assert.deepEqual(grouped(voiceGroups([...CATALOGUE, ALLOY], [])), [
-    ["local", ["a", "b", "c"]],
-    ["paid", [ALLOY.id]],
+  assert.deepEqual(grouped(voiceGroups([...CATALOGUE, HEART], [])), [
+    ["vieneu", ["a", "b", "c"]],
+    ["kokoro", [HEART.id]],
   ]);
 });
 
 test("ô chọn giọng: yêu thích giữ thứ tự danh sách, và yêu thích không có mặt thì không thêm vào", () => {
   assert.deepEqual(grouped(voiceGroups(CATALOGUE, ["c", "a"])), [
     ["starred", ["a", "c"]],
-    ["local", ["b"]],
+    ["vieneu", ["b"]],
   ]);
   assert.deepEqual(grouped(voiceGroups(CATALOGUE.slice(0, 2), ["c"])), [["all", ["a", "b"]]]);
+});
+
+test("mỗi giọng thuộc một engine: engine tự khai, rồi nhà cung cấp trong mã, rồi VieNeu", () => {
+  assert.equal(engineOf(HEART), "kokoro");
+  assert.equal(engineOf({ id: "voxcpm:nu-am", engine: "voxcpm" }), "voxcpm");
+  assert.equal(engineOf(ALLOY), "openai");
+  assert.equal(engineOf({ id: "a" }), "vieneu");
+  assert.equal(isLocalEngine("voxcpm"), true);
+  assert.equal(isLocalEngine("elevenlabs"), false);
 });
 
 test("a twin's chip says its first descriptor in the reader's language, not the SDK's", () => {

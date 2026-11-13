@@ -4,7 +4,7 @@ type: logic
 product: readease
 title: "ReadEase — Voices and models (logic)"
 status: active
-updated: 2026-10-21
+updated: 2026-11-13
 summary: "Voice/model eligibility, explicit download lifecycle, key verification, pricing/session-budget guards and language preference ownership."
 tags: [area/voice, area/security, area/performance, stack/python, surface/macos]
 reqPrefix: RE-VOICE
@@ -47,6 +47,7 @@ Make model downloads and paid speech explicit choices. Resolve one local/paid/bl
 | RE-VOICE-012 | Lock paid reading when this build cannot price the model. | live | [012](#evidence) |
 | RE-VOICE-013 | Scrub provider-key content from displayed provider errors. | live | [013](#evidence) |
 | RE-VOICE-014 | Do not save a key rejected by its provider. | live | [014](#evidence) |
+| RE-VOICE-015 | Every listed voice names its engine (VieNeu, Kokoro, VoxCPM2, OpenAI, ElevenLabs); the voice list, its filter chips and the Voice picker group by engine, each group headed "{engine} · Trên máy" or "{engine} · API trả phí", favourites first. | live | [015](#evidence) |
 
 ## States and recovery
 
@@ -86,10 +87,12 @@ A model restart respects the [export lock](export.md#states-and-recovery). Downl
 - **012**: `tests/speech/test_external_reading.py` (`test_a_model_this_build_cannot_price_locks_the_button_rather_than_reading_free`)
 - **013**: `src/vieneu_reader/speech/external/secrets.py`; `tests/speech/test_external_secrets.py` (`test_a_provider_error_that_quotes_the_key_is_scrubbed`)
 - **014**: `tests/speech/test_external_reading.py` (`test_a_key_the_service_refuses_is_NOT_saved`)
+- **015**: `tests/headless/test_server.py` (`test_voices_come_back_with_ids_and_labels`), `tests/headless/test_server_english.py`, `tests/speech/test_external_reading.py` (`engine` on each voice); `app/tests/voiceShortlist.test.ts` ("ô chọn giọng: …từng engine…", "mỗi giọng thuộc một engine…")
 
 Catalogue/language/startup policy: `app/tests/readingSources.test.ts`, `app/tests/voiceShortlist.test.ts`; downloads use `app/src/ui/useModels.ts`. Real-model memory/quality targets need separate measured acceptance.
 
 ## Change log
+- 2026-11-13: RE-VOICE-015 - voices grouped and named by engine (owner: "phân chia rõ/minh bạch voice của các engine khác nhau"); before, one "Trên máy" group mixed VieNeu and Kokoro.
 
 - 2026-10-21: audit 21/10: no rule change; the voice panel is titled "Giọng đọc" like its side-column item.
 - 2026-10-20: condensed voice/model states and linked translation/export owners; identities unchanged.

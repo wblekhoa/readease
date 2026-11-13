@@ -302,6 +302,7 @@ export const TEXT = {
   "voices.search": ["Tìm giọng…", "Search voices…"],
   "voices.filter_all_providers": ["Tất cả nhà cung cấp", "All providers"],
   "voices.filter_all": ["Tất cả", "All"],
+  "voices.filter_all_engines": ["Mọi engine", "All engines"],
   "voices.gender_all": ["Tất cả giới tính", "All genders"],
   /* Said rather than left to be inferred. A voice nobody has labelled is not
      a match for either filter, so filtering by Nam hides all thirteen OpenAI
@@ -333,6 +334,9 @@ export const TEXT = {
   "voices.speaks_vi": ["Tiếng Việt", "Vietnamese"],
   "voices.speaks_en": ["Tiếng Anh", "English"],
   "voices.group_local": ["Trên máy", "On this Mac"],
+  // A voice group under the engine that speaks it; the engine's name stays as is.
+  "voices.engine_local": ["{engine} · Trên máy", "{engine} · On this Mac"],
+  "voices.engine_api": ["{engine} · API trả phí", "{engine} · Paid API"],
   "voices.no_match": [
     "Không có giọng nào khớp \"{query}\".",
     "No voice matches \"{query}\".",
@@ -1183,6 +1187,11 @@ const RUNTIME_EN: Record<string, string> = {
   "Đang tải bộ dịch (khoảng 1,1 GB)…": "Downloading the translator (about 1.1 GB)…",
   "Chưa tải được bộ dịch. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the translator. Check your connection and free space, then try again.",
   "Tệp bộ dịch tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded translator does not match the verified file. Try downloading again.",
+  // The VoxCPM2 voice's download, in the same voice as the translator's.
+  "Giọng VoxCPM2 đã sẵn sàng.": "The VoxCPM2 voice is ready.",
+  "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…": "Downloading the VoxCPM2 voice (about 3.2 GB)…",
+  "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the VoxCPM2 voice. Check your connection and free space, then try again.",
+  "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded VoxCPM2 voice does not match the verified file. Try downloading again.",
   "Giọng đọc tiếng Anh chưa được tải về máy.": "The English voice has not been downloaded to this Mac.",
   "Không thể tải giọng đọc tiếng Anh. Hãy kiểm tra mạng và thử lại.": "Could not download the English voice. Check your connection and try again.",
   "Máy đã hết dung lượng trống nên chưa tải xong giọng đọc tiếng Anh. Hãy giải phóng bớt dung lượng rồi thử lại.": "This Mac ran out of free space before the English voice finished downloading. Free some space and try again.",

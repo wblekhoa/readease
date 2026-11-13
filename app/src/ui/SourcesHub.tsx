@@ -31,7 +31,7 @@ import {
 import type { Models } from "./useModels";
 import type { TranslationSettings } from "./translation";
 import { TranslationSources } from "./TranslationSources";
-import type { Voice } from "./voiceShortlist";
+import { engineOf, type Voice } from "./voiceShortlist";
 
 export type SourcesProps = {
   models: Models;
@@ -56,7 +56,10 @@ export function sourcesLine(
   const found = readable(language, status, voices, keysSet);
   const parts: string[] = [];
   if (found.local) {
-    const count = voicesFor(voices, language).filter((voice) => !isPaidVoice(voice.id)).length;
+    // The line names one model, so it counts that model's voices only -
+    // not VoxCPM2's, which speak Vietnamese too (RE-VOICE-015).
+    const engine = language === "vi" ? "vieneu" : "kokoro";
+    const count = voicesFor(voices, language).filter((voice) => engineOf(voice) === engine).length;
     parts.push(text(language === "vi" ? "hub.local_vi" : "hub.local_en", { count }));
   }
   if (found.api > 0) parts.push(text("hub.api_voices", { count: found.api }));

@@ -28,20 +28,16 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { text, type TextKey } from "../i18n";
+import { text } from "../i18n";
 import { IconButton, LAYER_GAP, SelectButton, Surface } from "./controls";
 import { FavoriteButton } from "./FavoriteButton";
 import { CheckIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Presence } from "./motion";
 import { pressedByPointer } from "./patterns";
 import { isPaidVoice } from "./readingCost";
-import { tidyName, voiceDescriptionShown, voiceGroups, type Voice } from "./voiceShortlist";
+import { engineTitle, tidyName, voiceDescriptionShown, voiceGroups, type Voice } from "./voiceShortlist";
 
-const GROUP_TITLE: Record<"starred" | "local" | "paid", TextKey> = {
-  starred: "voices.group_favorites",
-  local: "voices.group_local",
-  paid: "voices.source_api",
-};
+const groupTitle = (kind: string) => (kind === "starred" ? text("voices.group_favorites") : engineTitle(kind));
 
 /** What the button and a row call a voice: the name the voice list shows. */
 const shown = (voice: Voice) => tidyName(voice.label) || voice.id;
@@ -345,7 +341,7 @@ function PickerRows({
       {groups.map((group) => (
         <div key={group.kind}>
           {group.kind !== "all" && (
-            <h3 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-ink-mute">{text(GROUP_TITLE[group.kind])}</h3>
+            <h3 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-ink-mute">{groupTitle(group.kind)}</h3>
           )}
           {group.voices.map((voice) => {
             const name = shown(voice);

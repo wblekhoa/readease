@@ -7,7 +7,7 @@
  * đọc"). Pure functions, so the rules are testable without a shell.
  */
 import { text, type TextKey } from "../i18n.ts";
-import { isPaidVoice } from "./readingCost.ts";
+import { providerOf } from "./readingCost.ts";
 
 export type VoiceGender = "male" | "female";
 
@@ -20,7 +20,37 @@ export type Voice = {
   languages?: string[];
   /** Explicit provider metadata when available. Missing means unknown. */
   gender?: VoiceGender;
+  /** The engine that speaks it ("vieneu", "kokoro", "voxcpm", "openai",
+   * "elevenlabs"), as the engine lists it. Absent from older lists. */
+  engine?: string;
 };
+
+/** The engines that run on this Mac, in the order they are listed. */
+export const LOCAL_ENGINES: readonly string[] = ["vieneu", "kokoro", "voxcpm"];
+/** What each engine is called on screen: its own name, never translated. */
+export const ENGINE_NAMES: Record<string, string> = {
+  vieneu: "VieNeu",
+  kokoro: "Kokoro",
+  voxcpm: "VoxCPM2",
+  openai: "OpenAI",
+  elevenlabs: "ElevenLabs",
+};
+
+/** Which engine speaks a voice: what the engine said, else the provider in a
+ * paid id, else VieNeu - the one local engine whose ids carry no mark. */
+export function engineOf(voice: Pick<Voice, "id" | "engine">): string {
+  return voice.engine ?? providerOf(voice.id) ?? "vieneu";
+}
+
+export function isLocalEngine(engine: string): boolean {
+  return LOCAL_ENGINES.includes(engine);
+}
+
+/** A group's heading: the engine, and whether it runs here or bills a key. */
+export function engineTitle(engine: string): string {
+  return text(isLocalEngine(engine) ? "voices.engine_local" : "voices.engine_api",
+    { engine: ENGINE_NAMES[engine] ?? engine });
+}
 
 /** Has the provider itself vouched for this voice in `language`?
  *
@@ -239,7 +269,7 @@ export function matchesVoiceFilters(
 ): boolean {
   return matchesVoice(voice, query)
     && (provider === "all" || provider === source)
-    && (gender === "all" || voiceGender(voice, source === "local") === gender);
+    && (gender === "all" || voiceGender(voice, isLocalEngine(source)) === gender);
 }
 
 
@@ -339,35 +369,42 @@ export function favoritesFirst<T extends Pick<Voice, "id">>(
   ];
 }
 
-export type VoiceGroup<T extends Pick<Voice, "id">> = {
+export type VoiceGroup<T extends Pick<Voice, "id" | "engine">> = {
   /** `all` is the one group with no name: a single list needs no heading.
-   * Not `key`: the engine's tests read `key: "…"` in the shell as a config
-   * key it has to know (test_every_config_key_the_shell_asks_for…). */
-  kind: "starred" | "local" | "paid" | "all";
+   * Otherwise "starred" or an engine id. Not `key`: the engine's tests read
+   * `key: "…"` in the shell as a config key it has to know
+   * (test_every_config_key_the_shell_asks_for…). */
+  kind: string;
   voices: T[];
 };
 
 /** How the Voice picker in the settings panel groups what it offers (HIG
  * 3.13): the starred voices first, under their own name, then the rest by
- * where they come from - this Mac, then a paid service. A group is only
- * named when there is more than one, and an empty one is not there at all.
- * Every group keeps the order the voices came in. */
-export function voiceGroups<T extends Pick<Voice, "id">>(
+ * the engine that speaks them - this Mac's engines, then the paid ones
+ * (owner 13/11). A group is only named when there is more than one, and an
+ * empty one is not there at all. Every group keeps the order the voices
+ * came in. */
+export function voiceGroups<T extends Pick<Voice, "id" | "engine">>(
   offered: readonly T[],
   favorites: readonly string[],
 ): VoiceGroup<T>[] {
   const starred = new Set(favorites);
   const favourite = offered.filter((voice) => starred.has(voice.id));
-  const local = offered.filter((voice) => !starred.has(voice.id) && !isPaidVoice(voice.id));
-  const paid = offered.filter((voice) => !starred.has(voice.id) && isPaidVoice(voice.id));
-  if (!favourite.length && (!local.length || !paid.length)) return [{ kind: "all", voices: [...offered] }];
-  const groups: VoiceGroup<T>[] = [
+  const rest = offered.filter((voice) => !starred.has(voice.id));
+  const engines = [...new Set(rest.map(engineOf))].sort((a, b) =>
+    Number(!isLocalEngine(a)) - Number(!isLocalEngine(b)) || engineRank(a) - engineRank(b));
+  if (!favourite.length && engines.length < 2) return [{ kind: "all", voices: [...offered] }];
+  return [
     { kind: "starred", voices: favourite },
-    { kind: "local", voices: local },
-    { kind: "paid", voices: paid },
-  ];
-  return groups.filter((group) => group.voices.length > 0);
+    ...engines.map((engine) => ({ kind: engine, voices: rest.filter((voice) => engineOf(voice) === engine) })),
+  ].filter((group) => group.voices.length > 0);
 }
+
+const ENGINE_ORDER = Object.keys(ENGINE_NAMES);
+const engineRank = (engine: string) => {
+  const at = ENGINE_ORDER.indexOf(engine);
+  return at < 0 ? ENGINE_ORDER.length : at;
+};
 
 /** Read the stored list. Anything unreadable is an empty list, never a
  * throw: a settings value is not worth a broken window. */

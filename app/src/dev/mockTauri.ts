@@ -649,13 +649,21 @@ const VOICES = [
 /* The English model's voices, in the engine's own label shape, listed only
  * while the model is downloaded - exactly the rule the engine follows. */
 const ENGLISH_VOICES = [
-  { id: "af_heart", label: "Heart — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "af_bella", label: "Bella — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "af_nicole", label: "Nicole — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "am_michael", label: "Michael — Nam · Mỹ", languages: ["en"], gender: "male" },
-  { id: "am_fenrir", label: "Fenrir — Nam · Mỹ", languages: ["en"], gender: "male" },
-  { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male" },
+  { id: "af_heart", label: "Heart — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "af_bella", label: "Bella — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "af_nicole", label: "Nicole — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "am_michael", label: "Michael — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
+  { id: "am_fenrir", label: "Fenrir — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
+  { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
 ];
+
+/* `?voxcpm=1`: the VoxCPM2 voices as if their download were done - the two
+ * the owner kept on 13/11 - so the engine grouping can be seen before the
+ * engine reads. */
+const VOXCPM_VOICES = new URLSearchParams(window.location.search).get("voxcpm") === "1" ? [
+  { id: "voxcpm:nam-tram", label: "Nam trầm — Nam · Trầm ấm, chậm rãi", languages: ["vi", "en"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:nu-am", label: "Nữ ấm — Nữ · Ấm áp, dịu dàng", languages: ["vi", "en"], gender: "female", engine: "voxcpm" },
+] : [];
 
 /* A reading that actually runs.
  *
@@ -1323,7 +1331,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     }
     case "voices":
       return {
-        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...paidCatalogue()],
+        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...VOXCPM_VOICES, ...paidCatalogue()],
         // No `models` list: the engine stopped sending one when it turned out
         // no screen read it. A mock that offers more than the engine does
         // teaches the harness a shape that does not exist.
@@ -1409,6 +1417,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve([
       ...(MODEL.ready ? VOICES : []),
       ...(MODEL.english.ready ? ENGLISH_VOICES : []),
+      ...VOXCPM_VOICES,
       ...paidCatalogue(),
     ]);
   }
