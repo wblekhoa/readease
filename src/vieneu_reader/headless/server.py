@@ -50,6 +50,7 @@ import base64
 from dataclasses import dataclass, replace
 import json
 import os
+import platform
 import secrets
 import sys
 import threading
@@ -138,6 +139,8 @@ from vieneu_reader.speech.kokoro import (
     DOWNLOAD_BYTES as ENGLISH_DOWNLOAD_BYTES,
     VOICE_IDS as ENGLISH_VOICE_IDS,
 )
+from vieneu_reader.speech.voxcpm.model import MODEL_FILES as VOXCPM_MODEL_FILES, is_supported as voxcpm_supported
+from vieneu_reader.speech.voxcpm.voices import VOICE_IDS as VOXCPM_VOICE_IDS
 from vieneu_reader.storage.errors import RepositoryCorruptionError
 from vieneu_reader.storage.repository import (
     DEFAULT_STYLE,
@@ -351,8 +354,12 @@ class _Session:
         history: "HistoryStore | None" = None,
         translator: "TranslatorModel | None" = None,
         translations: "TranslationStore | None" = None,
+        voxcpm_engine: "EnglishEngine | None" = None,
     ):
         self._writer = writer
+        # The VoxCPM2 voices (Vietnamese, designed): a third local model,
+        # downloaded on request and listed only once it is on this Mac.
+        self._voxcpm_engine = voxcpm_engine
         # A book's translations, paragraph by paragraph (RE-PLAY-032).
         self._translations = translations
         # What a book would say, kept for the books just opened (RE-PLAY-034):
@@ -488,7 +495,7 @@ class _Session:
 
         saved = self._local_engine_of(str(self._settings_document().get("voice") or ""))
         released: list[Any] = []
-        for engine in (self._engine, self._english_engine):
+        for engine in (self._engine, self._english_engine, self._voxcpm_engine):
             release = getattr(engine, "release_if_idle", None)
             if engine is None or engine is saved or not callable(release):
                 continue
@@ -519,6 +526,9 @@ class _Session:
         english = self._english_engine
         if english is not None and voice_id in ENGLISH_VOICE_IDS:
             return english if english.is_model_ready else None
+        voxcpm = self._voxcpm_engine
+        if voice_id in VOXCPM_VOICE_IDS:
+            return voxcpm if voxcpm is not None and voxcpm.is_model_ready else None
         return self._engine if _is_ready(self._engine) else None
 
     def _warm(self, engine: Any) -> None:
@@ -1405,6 +1415,21 @@ class _Session:
                 }
                 for voice in english.voices()
             )
+        voxcpm = self._voxcpm_engine
+        if voxcpm is not None and voxcpm.is_model_ready:
+            catalogue.extend(
+                {
+                    "id": voice.id,
+                    "label": voice.label,
+                    "paid": False,
+                    # Designed and cloned in Vietnamese; VoxCPM2 reads English
+                    # too, with that voice.
+                    "languages": [DEFAULT_SPEECH_LANGUAGE, ENGLISH],
+                    "engine": "voxcpm",
+                    **({"gender": gender} if (gender := voxcpm.gender_of(voice.id)) else {}),
+                }
+                for voice in voxcpm.voices()
+            )
         unreachable: list[dict[str, Any]] = []
         pending: list[str] = []
         settings = self._settings_document()
@@ -2108,6 +2133,11 @@ class _Session:
                 self._fail(request_id, "no English model on this server")
                 return
             prepare = self._english_engine.prepare_model
+        elif params.get("engine") == "voxcpm":
+            if self._voxcpm_engine is None:
+                self._fail(request_id, "no VoxCPM2 voices on this server")
+                return
+            prepare = self._voxcpm_engine.prepare_model
         elif params.get("engine") == "translator":
             if self._translator is None:
                 self._fail(request_id, "no translator on this server")
@@ -2181,6 +2211,15 @@ class _Session:
                 self._fail(request_id, "no English model on this server")
                 return
             removed = bool(self._english_engine.remove())
+            self._reply(request_id, {"removed": removed})
+            if removed:
+                self._send({"event": "voices", "providers": ["local"]})
+            return
+        if params.get("engine") == "voxcpm":
+            if self._voxcpm_engine is None:
+                self._fail(request_id, "no VoxCPM2 voices on this server")
+                return
+            removed = bool(self._voxcpm_engine.remove())
             self._reply(request_id, {"removed": removed})
             if removed:
                 self._send({"event": "voices", "providers": ["local"]})
@@ -2893,6 +2932,15 @@ class _Session:
                 "installed": int(english.installed_size()),
                 "download_bytes": ENGLISH_DOWNLOAD_BYTES,
             }
+        voxcpm = self._voxcpm_engine
+        if voxcpm is not None:
+            status["voxcpm"] = {
+                "ready": bool(voxcpm.is_model_ready),
+                # Apple Silicon with 16 GB or more: a reading peaks near 7 GB.
+                "supported": voxcpm_supported(platform.machine(), _physical_memory()),
+                "installed": int(voxcpm.installed_size()),
+                "download_bytes": sum(size for _, _, size in VOXCPM_MODEL_FILES),
+            }
         translator = self._translator
         if translator is not None:
             from vieneu_reader.translation.model import DOWNLOAD_BYTES as TRANSLATOR_BYTES
@@ -3295,6 +3343,11 @@ class _Session:
                 if not english.is_model_ready:
                     return None, None, "model_missing"
                 return english, None, None
+            if voice_id in VOXCPM_VOICE_IDS:
+                voxcpm = self._voxcpm_engine
+                if voxcpm is None or not voxcpm.is_model_ready:
+                    return None, None, "model_missing"
+                return voxcpm, None, None
             if not _is_ready(self._engine):
                 return None, None, "model_missing"
             return self._engine, None, None
@@ -3804,6 +3857,7 @@ def serve(
     history: "HistoryStore | None" = None,
     translator: "TranslatorModel | None" = None,
     translations: "TranslationStore | None" = None,
+    voxcpm_engine: "EnglishEngine | None" = None,
 ) -> None:
     """Answer requests until the reader closes.
 
@@ -3815,7 +3869,7 @@ def serve(
         repository=repository, service=service, settings_path=settings_path,
         notes_deps=notes_deps, audio_cache=audio_cache,
         english_engine=english_engine, history=history, translator=translator,
-        translations=translations,
+        translations=translations, voxcpm_engine=voxcpm_engine,
     )
     if background:
         session.start_background_work()
@@ -3847,15 +3901,21 @@ def _self_test() -> int:
         chimes.update({f"part-{name}": len(load_part_chime(name)) for name in CHIME_NAMES})
         # And the section sounds, cut from the chimes at read time.
         chimes.update({f"section-{name}": len(load_section_chime(name)) for name in CHIME_NAMES})
+        # The VoxCPM2 voices are their clips: a bundle that lost one would
+        # list a voice that cannot speak.
+        from vieneu_reader.speech.voxcpm.voices import VOICES as VOXCPM_VOICES
+        voxcpm_clips = {voice.slug: voice.clip.stat().st_size for voice in VOXCPM_VOICES}
     except Exception as error:  # noqa: BLE001 - the whole point is to report
         print(json.dumps({"ok": False, "error": f"{type(error).__name__}: {error}"}))
         return 1
     ok = (
         bool(tagged) and all(tag_ for _, tag_, _ in tagged) and bool(phonemes)
         and all(length > 0 for length in chimes.values())
+        and len(voxcpm_clips) == 14 and all(size > 0 for size in voxcpm_clips.values())
     )
     print(json.dumps({
         "ok": ok, "tags": [tag_ for _, tag_, _ in tagged], "fallback": phonemes, "chimes": chimes,
+        "voxcpm_voices": len(voxcpm_clips),
     }))
     return 0 if ok else 1
 
@@ -3881,6 +3941,8 @@ def main() -> int:
     quality = VoiceQualityPreferenceStore(paths.root / "settings.json")
     engine = VieNeuSpeechEngine(paths.models, precision=quality.load())
     english_engine = KokoroSpeechEngine(paths.models)
+    from vieneu_reader.speech.voxcpm.engine import VoxcpmSpeechEngine
+    voxcpm_engine = VoxcpmSpeechEngine(paths.models)
     repository = LibraryRepository(paths.database)
     service = LibraryService(paths, repository)
     # The Qt shell had this and the new one did not, so every re-read paid the
@@ -3907,6 +3969,7 @@ def main() -> int:
         history=history,
         translator=translator,
         translations=translations,
+        voxcpm_engine=voxcpm_engine,
     )
     return 0
 

@@ -1,0 +1,323 @@
+"""Speaks the VoxCPM2 voices through the separately downloaded runtime.
+
+The engine sidecar does not import MLX: it starts `voxcpm-server` (built by
+scripts/build-voxcpm-runtime.sh) on the first VoxCPM2 sentence, keeps it warm
+while reading, and stops it when idle, which frees about 7 GB. One sentence at
+a time goes down the pipe; the audio comes back through a private file.
+
+Each voice is its reference clip cloned (voices.py), brought to about -16 LUFS
+by its fixed gain and held under -1.5 dBFS by a short limiter.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import select
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from threading import Lock, RLock
+from typing import Any, Callable, Iterator
+
+import numpy as np
+
+from vieneu_reader.domain.models import AudioChunk, Voice
+from vieneu_reader.domain.segmenter import normalize_paragraph
+from vieneu_reader.speech.contracts import SynthesisSettings
+from vieneu_reader.speech.kokoro import trim_edges
+from vieneu_reader.speech.voxcpm.model import MODEL_REVISION, VoxcpmModel, VoxcpmModelError
+from vieneu_reader.speech.voxcpm.voices import (
+    REFERENCE_TEXT, VOICES, VoxcpmVoice, voice_of, voices_digest,
+)
+
+ENGINE_VERSION = "voxcpm2-mlx-1"
+SAMPLE_RATE = 48_000
+RUNTIME_DIRECTORY = "voxcpm-runtime"
+RUNTIME_EXECUTABLE = Path("voxcpm-server") / "voxcpm-server"
+#: Same slice length as the English voice, for the same look-ahead and stop.
+SLICE_SECONDS = 0.3
+#: A new runtime's very first launch measured 30.9 s (macOS checks the
+#: freshly downloaded libraries once); later launches about 2 s.
+START_TIMEOUT_SECONDS = 180.0
+#: A 240-character sentence takes a few seconds; a minute means it hung.
+SENTENCE_TIMEOUT_SECONDS = 120.0
+LIMIT_CEILING = 10 ** (-1.5 / 20)
+_LIMIT_BLOCK = SAMPLE_RATE // 200  # 5 ms
+_LIMIT_HOLD_BLOCKS = 3  # each dip held 15 ms on either side
+
+
+class VoxcpmSpeechError(RuntimeError):
+    """The runtime could not speak; the message says what to do."""
+
+
+def limit(audio: np.ndarray, ceiling: float = LIMIT_CEILING) -> np.ndarray:
+    """Pull down only the few milliseconds that would pass `ceiling`, with a
+    smooth gain, so a voice can sit at -16 LUFS without clipping."""
+
+    source = np.asarray(audio, dtype=np.float32).reshape(-1)
+    if source.size == 0:
+        return source
+    blocks = -(-source.size // _LIMIT_BLOCK)
+    padded = np.zeros(blocks * _LIMIT_BLOCK, dtype=np.float32)
+    padded[: source.size] = np.abs(source)
+    peaks = padded.reshape(blocks, _LIMIT_BLOCK).max(axis=1)
+    gains = np.minimum(1.0, ceiling / np.maximum(peaks, 1e-9))
+    edge = np.ones(_LIMIT_HOLD_BLOCKS, dtype=gains.dtype)
+    held = np.lib.stride_tricks.sliding_window_view(
+        np.concatenate([edge, gains, edge]), 2 * _LIMIT_HOLD_BLOCKS + 1
+    ).min(axis=1)
+    centres = (np.arange(blocks) + 0.5) * _LIMIT_BLOCK
+    smooth = np.interp(np.arange(source.size), centres, held).astype(np.float32)
+    return np.clip(source * smooth, -ceiling, ceiling)
+
+
+def level(audio: np.ndarray, gain_db: float) -> np.ndarray:
+    return limit(np.asarray(audio, dtype=np.float32) * np.float32(10 ** (gain_db / 20)))
+
+
+def _spawn(argv: list[str]) -> Any:
+    # A bare environment: the runtime needs nothing of the reader's, and
+    # HF_HUB_OFFLINE keeps it from ever reaching for the network.
+    environment = {"PATH": "/usr/bin:/bin", "HF_HUB_OFFLINE": "1", "HOME": os.environ.get("HOME", "/")}
+    return subprocess.Popen(
+        argv,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        bufsize=1,
+        env=environment,
+    )
+
+
+class VoxcpmSpeechEngine:
+    def __init__(
+        self,
+        models_path: Path,
+        *,
+        model: VoxcpmModel | None = None,
+        process_factory: Callable[[list[str]], Any] | None = None,
+        start_timeout: float = START_TIMEOUT_SECONDS,
+    ):
+        self._models_path = Path(models_path)
+        self._model = model or VoxcpmModel(self._models_path)
+        self._spawn = process_factory or _spawn
+        self._start_timeout = start_timeout
+        # One sentence at a time through the one pipe.
+        self._pipe_lock = RLock()
+        self._state_lock = Lock()
+        self._generation = 0
+        self._process: Any | None = None
+        self._scratch: Path | None = None
+        self._last_used = 0.0
+
+    # ---- identity -------------------------------------------------------
+
+    @property
+    def engine_version(self) -> str:
+        return ENGINE_VERSION
+
+    @property
+    def model_revision(self) -> str:
+        # The voices are part of the sound: the audio cache keys on this.
+        return f"{MODEL_REVISION}+voxcpm-{voices_digest()}"
+
+    # ---- what is on this Mac ---------------------------------------------
+
+    @property
+    def runtime_path(self) -> Path:
+        return self._models_path / RUNTIME_DIRECTORY / RUNTIME_EXECUTABLE
+
+    @property
+    def is_runtime_ready(self) -> bool:
+        path = self.runtime_path
+        return path.is_file() and os.access(path, os.X_OK)
+
+    @property
+    def is_model_ready(self) -> bool:
+        return self.is_runtime_ready and self._model.is_model_ready
+
+    def installed_size(self) -> int:
+        total = 0
+        for root in (self._model.path, self._models_path / RUNTIME_DIRECTORY):
+            if root.is_dir() and not root.is_symlink():
+                total += sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
+        return total
+
+    def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
+        if not self.is_runtime_ready:
+            # Checked first: weights without the runtime are 3.2 GB that
+            # cannot speak.
+            raise VoxcpmModelError(
+                "Máy này chưa có bộ chạy giọng VoxCPM2, nên chưa tải giọng được."
+            )
+        self._model.prepare_model(progress_callback)
+
+    def remove(self) -> bool:
+        """Remove the weights (the 3.2 GB). The runtime stays: there is no
+        download for it yet, so removing it could not be undone."""
+
+        self._stop()
+        return self._model.remove()
+
+    # ---- speaking -------------------------------------------------------
+
+    def voices(self) -> tuple[Voice, ...]:
+        return tuple(Voice(id=voice.id, label=voice.label) for voice in VOICES)
+
+    @staticmethod
+    def gender_of(voice_id: str) -> str | None:
+        voice = voice_of(voice_id)
+        return voice.gender if voice else None
+
+    def warm(self) -> bool:
+        """Start the runtime now, so the first sentence does not wait for it."""
+
+        if not self.is_model_ready:
+            return False
+        try:
+            with self._pipe_lock:
+                self._running()
+        except (VoxcpmSpeechError, OSError):
+            return False
+        return True
+
+    def stream(
+        self,
+        text: str,
+        voice_id: str,
+        settings: SynthesisSettings = SynthesisSettings(),
+    ) -> Iterator[AudioChunk]:
+        """`settings` belongs to the Vietnamese model's sampler; VoxCPM2 has
+        its own and ignores it."""
+
+        voice = voice_of(voice_id)
+        if voice is None:
+            raise ValueError(f"unknown VoxCPM2 voice: {voice_id!r}")
+        normalized = normalize_paragraph(text)
+        if not normalized:
+            raise ValueError("speech text cannot be empty")
+        with self._state_lock:
+            token = self._generation
+        with self._pipe_lock:
+            if self._cancelled(token):
+                return
+            raw = self._speak(normalized, voice)
+        if self._cancelled(token):
+            return
+        audio = level(trim_edges(raw, sample_rate=SAMPLE_RATE), voice.gain_db)
+        slice_length = int(SAMPLE_RATE * SLICE_SECONDS)
+        for start in range(0, audio.size, slice_length):
+            if self._cancelled(token):
+                return
+            pcm = audio[start:start + slice_length].astype("<f4", copy=False).tobytes()
+            if pcm:
+                yield AudioChunk(pcm=pcm, sample_rate=SAMPLE_RATE)
+
+    def cancel(self) -> None:
+        with self._state_lock:
+            self._generation += 1
+
+    def release_if_idle(self, idle_seconds: float, now: float | None = None) -> bool:
+        """Stop the runtime when no VoxCPM2 sentence was spoken for
+        `idle_seconds`; the next one starts it again (about 2 s)."""
+
+        if not self._pipe_lock.acquire(blocking=False):
+            return False  # mid-sentence
+        try:
+            if self._process is None:
+                return False
+            moment = time.monotonic() if now is None else now
+            if moment - self._last_used < idle_seconds:
+                return False
+            self._stop()
+            return True
+        finally:
+            self._pipe_lock.release()
+
+    # ---- the runtime process ---------------------------------------------
+
+    def _cancelled(self, token: int) -> bool:
+        with self._state_lock:
+            return token != self._generation
+
+    def _speak(self, text: str, voice: VoxcpmVoice) -> np.ndarray:
+        process = self._running()
+        out = self._scratch_dir() / "sentence.f32"
+        request = {"text": text, "ref_audio": str(voice.clip), "ref_text": REFERENCE_TEXT, "out": str(out)}
+        try:
+            process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
+            process.stdin.flush()
+            reply = self._reply(process, SENTENCE_TIMEOUT_SECONDS)
+        except (OSError, ValueError, VoxcpmSpeechError) as error:
+            self._stop()
+            raise VoxcpmSpeechError("Giọng VoxCPM2 vừa dừng giữa chừng. Hãy đọc lại câu này.") from error
+        if not reply.get("ok"):
+            raise VoxcpmSpeechError("Giọng VoxCPM2 không đọc được câu này.")
+        try:
+            audio = np.fromfile(out, dtype="<f4")
+        finally:
+            out.unlink(missing_ok=True)
+        self._last_used = time.monotonic()
+        return audio
+
+    def _running(self) -> Any:
+        process = self._process
+        if process is not None and process.poll() is None:
+            return process
+        self._stop()
+        if not self.is_model_ready:
+            raise VoxcpmSpeechError("Giọng VoxCPM2 chưa có trên máy này.")
+        process = self._spawn([str(self.runtime_path), str(self._model.path)])
+        self._process = process
+        try:
+            ready = self._reply(process, self._start_timeout)
+        except VoxcpmSpeechError:
+            self._stop()
+            raise
+        if not ready.get("ready"):
+            self._stop()
+            raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.")
+        self._last_used = time.monotonic()
+        return process
+
+    @staticmethod
+    def _reply(process: Any, timeout: float) -> dict[str, Any]:
+        stream = process.stdout
+        ready, _, _ = select.select([stream], [], [], timeout)
+        if not ready:
+            raise VoxcpmSpeechError("Giọng VoxCPM2 không trả lời.")
+        line = stream.readline()
+        if not line:
+            raise VoxcpmSpeechError("Giọng VoxCPM2 đã dừng.")
+        document = json.loads(line)
+        if not isinstance(document, dict):
+            raise VoxcpmSpeechError("Giọng VoxCPM2 trả lời sai.")
+        return document
+
+    def _scratch_dir(self) -> Path:
+        if self._scratch is None or not self._scratch.is_dir():
+            self._scratch = Path(tempfile.mkdtemp(prefix="readease-voxcpm-"))
+        return self._scratch
+
+    def _stop(self) -> None:
+        process, self._process = self._process, None
+        if process is not None:
+            try:
+                process.stdin.close()
+            except OSError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            if process.stdout is not None:
+                process.stdout.close()
+        if self._scratch is not None:
+            shutil.rmtree(self._scratch, ignore_errors=True)
+            self._scratch = None

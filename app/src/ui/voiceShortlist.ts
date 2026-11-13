@@ -233,6 +233,18 @@ const DESCRIPTION_WORDS: Record<string, TextKey> = {
   "phong cách kể chuyện": "voices.style_storytelling",
   "phong cách tin tức": "voices.style_news",
   "phong cách đọc truyện": "voices.style_reading",
+  // The VoxCPM2 voices' characters (speech/voxcpm/voices.py).
+  "trầm ấm, chậm rãi": "voices.trait_deep_unhurried",
+  "ông cụ kể chuyện": "voices.trait_old_storyteller_m",
+  "phát thanh viên": "voices.trait_newsreader",
+  "trầm, bí ẩn": "voices.trait_deep_mysterious",
+  "trẻ, trầm tĩnh": "voices.trait_young_calm",
+  "giọng miền nam": "voices.trait_southern_accent",
+  "trẻ, hài hước": "voices.trait_young_witty",
+  "ấm áp, dịu dàng": "voices.trait_warm_gentle",
+  "bà kể chuyện": "voices.trait_old_storyteller_f",
+  "trẻ, dịu dàng": "voices.trait_young_gentle",
+  "trẻ, vui tươi": "voices.trait_young_cheerful",
 };
 
 export function voiceDescriptionShown(label: string | undefined): string | undefined {

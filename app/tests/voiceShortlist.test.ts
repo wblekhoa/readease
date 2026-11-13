@@ -448,7 +448,7 @@ test("ô chọn giọng: yêu thích giữ thứ tự danh sách, và yêu thíc
 
 test("mỗi giọng thuộc một engine: engine tự khai, rồi nhà cung cấp trong mã, rồi VieNeu", () => {
   assert.equal(engineOf(HEART), "kokoro");
-  assert.equal(engineOf({ id: "voxcpm:nu-am", engine: "voxcpm" }), "voxcpm");
+  assert.equal(engineOf({ id: "voxcpm:thu-ha", engine: "voxcpm" }), "voxcpm");
   assert.equal(engineOf(ALLOY), "openai");
   assert.equal(engineOf({ id: "a" }), "vieneu");
   assert.equal(isLocalEngine("voxcpm"), true);

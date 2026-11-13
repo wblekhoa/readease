@@ -661,8 +661,8 @@ const ENGLISH_VOICES = [
  * the owner kept on 13/11 - so the engine grouping can be seen before the
  * engine reads. */
 const VOXCPM_VOICES = new URLSearchParams(window.location.search).get("voxcpm") === "1" ? [
-  { id: "voxcpm:nam-tram", label: "Nam trầm — Nam · Trầm ấm, chậm rãi", languages: ["vi", "en"], gender: "male", engine: "voxcpm" },
-  { id: "voxcpm:nu-am", label: "Nữ ấm — Nữ · Ấm áp, dịu dàng", languages: ["vi", "en"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi", "en"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi", "en"], gender: "female", engine: "voxcpm" },
 ] : [];
 
 /* A reading that actually runs.
