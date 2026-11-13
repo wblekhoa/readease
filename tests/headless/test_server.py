@@ -179,6 +179,8 @@ class ProtocolTests(unittest.TestCase):
                 "label": "Adam - Nam Bộ",
                 "paid": False,
                 "languages": ["vi"],
+                # Which engine speaks it, so the shell can group by engine.
+                "engine": "vieneu",
             }],
         )
 

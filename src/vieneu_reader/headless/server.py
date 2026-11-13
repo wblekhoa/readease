@@ -1384,6 +1384,9 @@ class _Session:
                 "label": voice.label,
                 "paid": False,
                 "languages": [DEFAULT_SPEECH_LANGUAGE],
+                # Which engine speaks it: the shell groups and names voices
+                # by engine, so a reader can tell VieNeu from Kokoro.
+                "engine": "vieneu",
             }
             for voice in (self._engine.voices() if _is_ready(self._engine) else ())
         ]
@@ -1397,6 +1400,7 @@ class _Session:
                     "label": voice.label,
                     "paid": False,
                     "languages": [ENGLISH],
+                    "engine": "kokoro",
                     **({"gender": gender} if (gender := english.gender_of(voice.id)) else {}),
                 }
                 for voice in english.voices()
@@ -1430,6 +1434,7 @@ class _Session:
                     "label": voice.as_voice(provider).label,
                     "paid": True,
                     "provider": provider,
+                    "engine": provider,
                     "model": model,
                     # Which languages the provider vouches for. Empty is
                     # "did not say", never "cannot": OpenAI's list says

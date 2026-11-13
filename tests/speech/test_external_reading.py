@@ -548,6 +548,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertFalse(voices[0]["paid"])
         self.assertTrue(all(voice["id"].startswith("openai:") for voice in paid))
         self.assertTrue(all(voice["id"].count(":") == 2 for voice in paid))
+        self.assertTrue(all(voice["engine"] == "openai" for voice in paid))
         # ONE model, not every model. The catalogue used to emit models x
         # voices - 18 rows for OpenAI alone, the same nine names twice at two
         # prices, which is a list nobody can scan and a choice nobody should
