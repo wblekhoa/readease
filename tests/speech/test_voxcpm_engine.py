@@ -128,6 +128,12 @@ class VoxcpmEngineTests(unittest.TestCase):
         with self.assertRaises(voxcpm.VoxcpmSpeechError):
             list(self.engine.stream("Xin chào.", "voxcpm:bao-lam"))
 
+    def test_installed_size_counts_the_weights_not_the_runtime(self):
+        self.assertEqual(self.engine.installed_size(), 0)
+        self.model.path.mkdir()
+        (self.model.path / "model.safetensors").write_bytes(b"x" * 10)
+        self.assertEqual(self.engine.installed_size(), 10)
+
     def test_remove_takes_the_weights_and_keeps_the_runtime(self):
         self.assertTrue(self.engine.remove())
         self.assertEqual(self.model.removed, 1)

@@ -4,13 +4,13 @@ type: logic
 product: readease
 title: "ReadEase — Voices and models (logic)"
 status: active
-updated: 2026-11-13
+updated: 2026-11-14
 summary: "Voice/model eligibility, explicit download lifecycle, key verification, pricing/session-budget guards and language preference ownership."
 tags: [area/voice, area/security, area/performance, stack/python, surface/macos]
 reqPrefix: RE-VOICE
 relations:
   specifiedBy: [readease-ux-voices]
-  implements: [readease:src/vieneu_reader/speech/vieneu.py, readease:src/vieneu_reader/speech/kokoro.py, readease:src/vieneu_reader/speech/external/route.py, readease:src/vieneu_reader/speech/external/spend.py, readease:src/vieneu_reader/speech/external/secrets.py, readease:app/src/ui/readingSources.ts, readease:app/src/ui/ModelPanel.tsx]
+  implements: [readease:src/vieneu_reader/speech/vieneu.py, readease:src/vieneu_reader/speech/kokoro.py, readease:src/vieneu_reader/speech/external/route.py, readease:src/vieneu_reader/speech/external/spend.py, readease:src/vieneu_reader/speech/external/secrets.py, readease:app/src/ui/readingSources.ts, readease:app/src/ui/ModelPanel.tsx, readease:src/vieneu_reader/speech/voxcpm/engine.py]
 ---
 # ReadEase — Voices and models
 
@@ -48,6 +48,8 @@ Make model downloads and paid speech explicit choices. Resolve one local/paid/bl
 | RE-VOICE-013 | Scrub provider-key content from displayed provider errors. | live | [013](#evidence) |
 | RE-VOICE-014 | Do not save a key rejected by its provider. | live | [014](#evidence) |
 | RE-VOICE-015 | Every listed voice names its engine (VieNeu, Kokoro, VoxCPM2, OpenAI, ElevenLabs); the voice list, its filter chips and the Voice picker group by engine, each group headed "{engine} · Trên máy" or "{engine} · API trả phí", favourites first. | live | [015](#evidence) |
+| RE-VOICE-016 | The VoxCPM2 voices (14, Vietnamese and English) are listed only once both their separately downloaded runtime and their weights are on this Mac; a `voxcpm:` voice whose weights are gone is refused by name, never read by another engine. | live | [016](#evidence) |
+| RE-VOICE-017 | Voices & models has a VoxCPM2 row: Download only on a Mac that can run it (Apple silicon, 16 GB) and already has the runtime; Remove deletes the weights (3.2 GB) and keeps the runtime, which has no download yet. Size counts the weights only. | live | [017](#evidence) |
 
 ## States and recovery
 
@@ -88,10 +90,13 @@ A model restart respects the [export lock](export.md#states-and-recovery). Downl
 - **013**: `src/vieneu_reader/speech/external/secrets.py`; `tests/speech/test_external_secrets.py` (`test_a_provider_error_that_quotes_the_key_is_scrubbed`)
 - **014**: `tests/speech/test_external_reading.py` (`test_a_key_the_service_refuses_is_NOT_saved`)
 - **015**: `tests/headless/test_server.py` (`test_voices_come_back_with_ids_and_labels`), `tests/headless/test_server_english.py`, `tests/speech/test_external_reading.py` (`engine` on each voice); `app/tests/voiceShortlist.test.ts` ("ô chọn giọng: …từng engine…", "mỗi giọng thuộc một engine…")
+- **016**: `tests/headless/test_server_voxcpm.py` (`test_listed_only_once_on_this_mac_under_their_engine`, `test_a_voxcpm_voice_whose_model_is_gone_is_refused_as_missing`); `tests/speech/test_voxcpm_engine.py`
+- **017**: `app/tests/readingSources.test.ts` ("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime"); `tests/speech/test_voxcpm_engine.py` (`test_remove_takes_the_weights_and_keeps_the_runtime`, `test_installed_size_counts_the_weights_not_the_runtime`); `tests/headless/test_server_voxcpm.py` (`test_prepare_and_remove_by_name`)
 
 Catalogue/language/startup policy: `app/tests/readingSources.test.ts`, `app/tests/voiceShortlist.test.ts`; downloads use `app/src/ui/useModels.ts`. Real-model memory/quality targets need separate measured acceptance.
 
 ## Change log
+- 2026-11-14: RE-VOICE-016/017 - the VoxCPM2 voices and their row in Voices & models (owner: "nếu user muốn xoá đi thì sao?"); Remove frees the weights, the runtime stays until it has a download.
 - 2026-11-13: RE-VOICE-015 - voices grouped and named by engine (owner: "phân chia rõ/minh bạch voice của các engine khác nhau"); before, one "Trên máy" group mixed VieNeu and Kokoro.
 
 - 2026-10-21: audit 21/10: no rule change; the voice panel is titled "Giọng đọc" like its side-column item.

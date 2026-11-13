@@ -11,6 +11,7 @@ import {
   readable,
   voiceForTab,
   voicesFor,
+  voxcpmRow,
   type ModelStatus,
 } from "../src/ui/readingSources.ts";
 import type { Voice } from "../src/ui/voiceShortlist.ts";
@@ -112,4 +113,15 @@ test("the hint: a voice on text it was not made for, and what to do about it", (
   assert.deepEqual(languageHint("vi", undefined, []), { content: "vi", kind: "get" });
   // No language known: nothing to hint from.
   assert.equal(languageHint(null, ADAM, [HEART]), null);
+});
+
+test("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime", () => {
+  const base = { ready: false, supported: true, runtime: true, installed: 0, download_bytes: 3_225_461_623 };
+  assert.deepEqual(voxcpmRow({ ...base, ready: true, installed: 3_225_463_910 }), { state: "ready", download: false, remove: true });
+  assert.deepEqual(voxcpmRow(base), { state: "missing", download: true, remove: false });
+  assert.deepEqual(voxcpmRow({ ...base, supported: false }), { state: "unsupported", download: false, remove: false });
+  assert.deepEqual(voxcpmRow({ ...base, runtime: false }), { state: "no_runtime", download: false, remove: false });
+  // Files on disk can always go, even where they could not be fetched again.
+  assert.deepEqual(voxcpmRow({ ...base, installed: 900 }), { state: "partial", download: true, remove: true });
+  assert.deepEqual(voxcpmRow({ ...base, runtime: false, installed: 900 }), { state: "partial", download: false, remove: true });
 });

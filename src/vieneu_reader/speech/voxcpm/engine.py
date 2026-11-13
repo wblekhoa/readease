@@ -142,11 +142,14 @@ class VoxcpmSpeechEngine:
         return self.is_runtime_ready and self._model.is_model_ready
 
     def installed_size(self) -> int:
-        total = 0
-        for root in (self._model.path, self._models_path / RUNTIME_DIRECTORY):
-            if root.is_dir() and not root.is_symlink():
-                total += sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
-        return total
+        """The weights only: what Remove takes back. The runtime stays on
+        this Mac (see `remove`), so counting it would leave a removed voice
+        looking half downloaded."""
+
+        root = self._model.path
+        if not root.is_dir() or root.is_symlink():
+            return 0
+        return sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
 
     def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
         if not self.is_runtime_ready:

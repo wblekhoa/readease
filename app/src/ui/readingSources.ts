@@ -31,7 +31,39 @@ export type ModelStatus = {
   english?: { ready: boolean; installed: number; download_bytes: number };
   /** RE-PLAY-031: ReadEase's own translator; absent on an older engine. */
   translator?: { ready: boolean; installed: number; download_bytes: number; path: string | null };
+  /** The VoxCPM2 voices; absent on an engine without them. `installed`
+   * counts the weights only - Remove keeps the runtime. */
+  voxcpm?: VoxcpmStatus;
 };
+
+export type VoxcpmStatus = {
+  ready: boolean;
+  /** Apple Silicon with 16 GB or more. */
+  supported: boolean;
+  /** The runtime is on this Mac (it has no download yet). */
+  runtime: boolean;
+  installed: number;
+  download_bytes: number;
+};
+
+/** What the VoxCPM2 row says and offers. Only a Mac that can run the voices
+ * AND has the runtime gets a Download button; any weights on disk can
+ * always be removed, whatever else is missing. */
+export type VoxcpmRow = {
+  state: "ready" | "partial" | "missing" | "unsupported" | "no_runtime";
+  download: boolean;
+  remove: boolean;
+};
+
+export function voxcpmRow(voxcpm: VoxcpmStatus): VoxcpmRow {
+  const onDisk = voxcpm.installed > 0;
+  if (voxcpm.ready) return { state: "ready", download: false, remove: true };
+  const canFetch = voxcpm.supported && voxcpm.runtime;
+  if (onDisk) return { state: "partial", download: canFetch, remove: true };
+  if (!voxcpm.supported) return { state: "unsupported", download: false, remove: false };
+  if (!voxcpm.runtime) return { state: "no_runtime", download: false, remove: false };
+  return { state: "missing", download: true, remove: false };
+}
 
 /** The voices that fit a language: its own model's, and every paid voice
  * the provider vouched for in it or said nothing about. */

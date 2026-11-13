@@ -21,6 +21,7 @@ VIETNAMESE = "Đọc sách là nghe bằng mắt, và đoạn này đến từ m
 class FakeVoxcpm(FakeEnglish):
     engine_version = "fake-voxcpm"
     model_revision = "voxcpm-1"
+    is_runtime_ready = True
 
     def voices(self) -> tuple[Voice, ...]:
         return tuple(Voice(id=voice.id, label=voice.label) for voice in VOICES[:2])
@@ -80,6 +81,7 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         block = replies[0]["result"]["voxcpm"]
         self.assertFalse(block["ready"])
         self.assertIsInstance(block["supported"], bool)
+        self.assertTrue(block["runtime"])
         self.assertGreater(block["download_bytes"], 3_000_000_000)
 
     def test_prepare_and_remove_by_name(self) -> None:

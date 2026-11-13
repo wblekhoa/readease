@@ -17,7 +17,7 @@ import { text } from "../i18n";
 import { Button, IconButton, Notice, Surface } from "./controls";
 import { CloseIcon } from "./icons";
 import { GroupedRow, GroupedSection, Scrim, SettingsPage, useDismiss } from "./patterns";
-import { ModelProgress, ModelRows } from "./ModelPanel";
+import { ModelProgress, ModelRows, VoxcpmRows } from "./ModelPanel";
 import { ProviderKeys } from "./ProviderKeys";
 import { isPaidVoice, providerOf } from "./readingCost";
 import {
@@ -109,6 +109,7 @@ export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, tr
           </Fragment>
         );
       })}
+      <VoxcpmRows models={models} reading={reading} />
       {translation}
       <ProviderKeys
         title={text("hub.section_api")}

@@ -754,6 +754,15 @@ export const TEXT = {
   "model.english_partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
   "model.english_remove": ["Xoá", "Remove"],
   "model.english_downloading": ["Đang tải giọng đọc tiếng Anh…", "Downloading the English voice…"],
+  // The VoxCPM2 voices' own section: fourteen voices, both languages.
+  "model.voxcpm_section": ["Giọng VoxCPM2", "VoxCPM2 voices"],
+  "model.voxcpm_build": ["VoxCPM2 · 3,2 GB", "VoxCPM2 · 3.2 GB"],
+  "model.voxcpm_ready": ["Đã tải · {size}", "Downloaded · {size}"],
+  "model.voxcpm_partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
+  "model.voxcpm_missing": ["Chưa tải", "Not downloaded"],
+  "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
+  "model.voxcpm_no_runtime": ["Chưa có cho máy này", "Not available on this Mac yet"],
+  "model.voxcpm_downloading": ["Đang tải giọng VoxCPM2…", "Downloading the VoxCPM2 voices…"],
   "transfer.title": [
     "Xem trước rồi chuyển ghi chú sang bản kia",
     "Preview your notes, then move them to the other copy",

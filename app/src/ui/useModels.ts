@@ -18,7 +18,7 @@ import type { Language, ModelStatus } from "./readingSources";
 export type ModelJob = {
   /** Which language's model, when this app started the download; null for
    * one already running when the app looked (the message says which). */
-  target: Language | "translator" | null;
+  target: Language | "translator" | "voxcpm" | null;
   progress: number | null;
   message: string | null;
 };
@@ -38,6 +38,8 @@ export type Models = {
   cancel: () => void;
   removeVietnamese: (precision: string) => Promise<void>;
   removeEnglish: () => Promise<void>;
+  downloadVoxcpm: () => Promise<void>;
+  removeVoxcpm: () => Promise<void>;
 };
 
 export function useModels(): Models {
@@ -166,8 +168,30 @@ export function useModels(): Models {
     refresh();
   }, [refresh]);
 
+  const downloadVoxcpm = useCallback(async () => {
+    setNote(null);
+    setJob({ target: "voxcpm", progress: null, message: text("model.voxcpm_downloading") });
+    try {
+      await invoke("prepare_model", { model: "voxcpm" });
+    } catch (error) {
+      setNote(engineMessage(error));
+      setJob(null);
+    }
+  }, []);
+
+  const removeVoxcpm = useCallback(async () => {
+    setNote(null);
+    try {
+      await invoke("engine_request", { method: "model.remove_build", params: { engine: "voxcpm" } });
+    } catch (error) {
+      setNote(engineMessage(error));
+    }
+    refresh();
+  }, [refresh]);
+
   return useMemo(() => ({
     status, setStatus, refresh, job, note,
     downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeVietnamese, removeEnglish, removeTranslator,
-  }), [status, refresh, job, note, downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeVietnamese, removeEnglish, removeTranslator]);
+    downloadVoxcpm, removeVoxcpm,
+  }), [status, refresh, job, note, downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeVietnamese, removeEnglish, removeTranslator, downloadVoxcpm, removeVoxcpm]);
 }

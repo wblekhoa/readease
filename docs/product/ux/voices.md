@@ -4,7 +4,7 @@ type: ux
 product: readease
 title: "ReadEase — Voices and models (UX)"
 status: active
-updated: 2026-10-19
+updated: 2026-11-14
 summary: "How a reader chooses what ReadEase reads with: first-run choices, Voices & models downloads and builds, a language-first voice list with previews and favourites, and paid API voices with key, cost and budget."
 tags: [area/voice, stack/react, stack/tauri, surface/macos]
 relations:
@@ -38,6 +38,9 @@ relations:
 - **Voices & models** (home screen button and the gear in the control bar) shows each language's model: download with
   progress and Cancel, switch build (asks first and says how much would be downloaded), remove a build not in use. On a
   Mac with 8 GB of memory or less it suggests the Standard build.
+- **VoxCPM2 voices** (14, Vietnamese and English) have their own row in Voices & models: "Downloaded · 3.2 GB" with
+  Remove, Download (Resume when unfinished), or no button with the reason - this Mac cannot run it, or its runtime is not
+  here yet. Remove frees the weights; the voices leave the list and a chosen one falls back as for any removed model.
 - **Language first, then voice**: the voice panel asks which language you read in, then shows that language's voices.
   No voice is blocked for the text's language - when the open text is in the other language the app shows one sentence
   and one button suggesting a fitting voice.
@@ -89,6 +92,7 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+- 2026-11-14: RE-VOICE-017 - a VoxCPM2 row in Voices & models (Download / Remove; the runtime stays).
 - 2026-10-20: RE-PLAY-031 - Translation group leads with "ReadEase translator · 1.1 GB" (Download / In use / Remove, progress in the shared download bar); the summary says "Automatic · using ReadEase/Apple Translation".
 - 2026-10-20: Translation group: no port numbers; Ollama/LM Studio listed only when chosen or open.
 - 2026-10-20: RE-PLAY-030 - Voices & models gains a Translation group that asks each translator and says what it found; ReadEase still downloads none.

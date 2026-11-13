@@ -2938,6 +2938,9 @@ class _Session:
                 "ready": bool(voxcpm.is_model_ready),
                 # Apple Silicon with 16 GB or more: a reading peaks near 7 GB.
                 "supported": voxcpm_supported(platform.machine(), _physical_memory()),
+                # The runtime has no download yet: without it this Mac cannot
+                # fetch the voices, and the page offers no button.
+                "runtime": bool(voxcpm.is_runtime_ready),
                 "installed": int(voxcpm.installed_size()),
                 "download_bytes": sum(size for _, _, size in VOXCPM_MODEL_FILES),
             }

@@ -18,7 +18,7 @@ import { runtime, text } from "../i18n";
 import { Button, ProgressBar } from "./controls";
 import { formatSize } from "./format";
 import { GroupedRow, GroupedSection } from "./patterns";
-import type { Language } from "./readingSources";
+import { voxcpmRow, type Language } from "./readingSources";
 import type { Models } from "./useModels";
 
 /** At or under this much RAM, the Standard build is suggested to somebody
@@ -147,6 +147,39 @@ export function ModelRows({
           />
         );
       })}
+    </GroupedSection>
+  );
+}
+
+/** The VoxCPM2 voices: one download for fourteen voices that read both
+ * languages, kept or removed like the English model. A Mac that cannot run
+ * them, or has no runtime for them yet, gets the reason and no button. */
+export function VoxcpmRows({ models, reading }: { models: Models; reading: boolean }) {
+  const voxcpm = models.status?.voxcpm;
+  if (!voxcpm) return null;
+  const row = voxcpmRow(voxcpm);
+  const busy = models.job !== null || reading;
+  const size = formatSize(voxcpm.installed) ?? "";
+  return (
+    <GroupedSection title={text("model.voxcpm_section")}>
+      <GroupedRow
+        title={text("model.voxcpm_build")}
+        subtitle={text(`model.voxcpm_${row.state}`, { size })}
+        trailing={
+          <>
+            {row.download && (
+              <Button variant="primary" size="sm" disabled={busy} onClick={() => void models.downloadVoxcpm()}>
+                {text(row.state === "partial" ? "model.english_resume" : "model.download")}
+              </Button>
+            )}
+            {row.remove && (
+              <Button size="sm" disabled={busy} onClick={() => void models.removeVoxcpm()}>
+                {text("model.english_remove")}
+              </Button>
+            )}
+          </>
+        }
+      />
     </GroupedSection>
   );
 }

@@ -657,13 +657,12 @@ const ENGLISH_VOICES = [
   { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
 ];
 
-/* `?voxcpm=1`: the VoxCPM2 voices as if their download were done - the two
- * the owner kept on 13/11 - so the engine grouping can be seen before the
- * engine reads. */
-const VOXCPM_VOICES = new URLSearchParams(window.location.search).get("voxcpm") === "1" ? [
+/* Two of the VoxCPM2 voices, listed only while `MODEL.voxcpm` is ready -
+ * as the engine lists them - so Remove takes them out of the list here too. */
+const VOXCPM_VOICES = [
   { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi", "en"], gender: "male", engine: "voxcpm" },
   { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi", "en"], gender: "female", engine: "voxcpm" },
-] : [];
+];
 
 /* A reading that actually runs.
  *
@@ -868,6 +867,7 @@ const MODEL: {
   memory_bytes: number;
   english: { ready: boolean; installed: number; download_bytes: number };
   translator: { ready: boolean; installed: number; download_bytes: number; path: string | null };
+  voxcpm: { ready: boolean; supported: boolean; runtime: boolean; installed: number; download_bytes: number };
 } = {
   ready: true,
   precision: "fp32",
@@ -880,7 +880,17 @@ const MODEL: {
   // RE-PLAY-031: ReadEase's own translator, not downloaded - a fresh install.
   // `?translator=ready` starts with it on this Mac.
   translator: { ready: false, installed: 0, download_bytes: 1_133_080_448, path: null },
+  // The VoxCPM2 voices, not downloaded on a Mac that has their runtime.
+  // `?voxcpm=1` starts with them here; `?voxcpm=unsupported` and
+  // `?voxcpm=no_runtime` show the two rows with no button.
+  voxcpm: { ready: false, supported: true, runtime: true, installed: 0, download_bytes: 3_225_461_623 },
 };
+{
+  const voxcpm = new URLSearchParams(window.location.search).get("voxcpm");
+  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, installed: 3_225_463_910 };
+  if (voxcpm === "unsupported") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false };
+  if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false };
+}
 if (new URLSearchParams(window.location.search).get("translator") === "ready") {
   MODEL.translator = { ready: true, installed: 1_133_080_448, download_bytes: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
 }
@@ -1127,7 +1137,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
         data: FIGURE_DATA[String(params.figure_id)] ?? FIGURE_DATA["fig-wide"],
       };
     case "model.status":
-      return { ...MODEL, installed: { ...MODEL.installed }, english: { ...MODEL.english }, translator: { ...MODEL.translator } };
+      return { ...MODEL, installed: { ...MODEL.installed }, english: { ...MODEL.english }, translator: { ...MODEL.translator }, voxcpm: { ...MODEL.voxcpm } };
     case "model.set_precision": {
       MODEL.precision = String(params.precision ?? "");
       return {};
@@ -1138,6 +1148,12 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
       if (params.engine === "translator") {
         const was = MODEL.translator.ready;
         MODEL.translator = { ...MODEL.translator, ready: false, installed: 0, path: null };
+        return { removed: was };
+      }
+      if (params.engine === "voxcpm") {
+        const was = MODEL.voxcpm.installed > 0;
+        MODEL.voxcpm = { ...MODEL.voxcpm, ready: false, installed: 0 };
+        if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
         return { removed: was };
       }
       if (params.engine === "english") {
@@ -1331,7 +1347,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     }
     case "voices":
       return {
-        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...VOXCPM_VOICES, ...paidCatalogue()],
+        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...(MODEL.voxcpm.ready ? VOXCPM_VOICES : []), ...paidCatalogue()],
         // No `models` list: the engine stopped sending one when it turned out
         // no screen read it. A mock that offers more than the engine does
         // teaches the harness a shape that does not exist.
@@ -1417,7 +1433,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve([
       ...(MODEL.ready ? VOICES : []),
       ...(MODEL.english.ready ? ENGLISH_VOICES : []),
-      ...VOXCPM_VOICES,
+      ...(MODEL.voxcpm.ready ? VOXCPM_VOICES : []),
       ...paidCatalogue(),
     ]);
   }
@@ -1567,13 +1583,16 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     stopMockReading();
     const english = (args as { model?: string } | undefined)?.model === "english";
     const translator = (args as { model?: string } | undefined)?.model === "translator";
+    const voxcpm = (args as { model?: string } | undefined)?.model === "voxcpm";
     // `?download=hold` stops at 38 % and never finishes, so a cell can look
     // at a download in flight - the real one takes minutes, this one 4 s.
     const steps = DOWNLOAD_HOLD ? [0.12, 0.38] : [0.12, 0.38, 0.61, 0.87, 1];
     // The engine's own sentences (kokoro.py / vieneu.py `prepare_model`),
     // word for word: the shell translates them through RUNTIME_EN, and a
     // mock that made up its own ("… 38%") could never show whether it does.
-    const said = translator
+    const said = voxcpm
+      ? [...Array(4).fill("Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"), "Giọng VoxCPM2 đã sẵn sàng."]
+      : translator
       ? ["Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…",
          "Đang tải bộ dịch (khoảng 1,1 GB)…", "Bộ dịch đã sẵn sàng."]
       : english
@@ -1589,7 +1608,9 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     });
     if (!DOWNLOAD_HOLD) downloadTimers.push(setTimeout(() => {
       downloadTimers = [];
-      if (translator) {
+      if (voxcpm) {
+        MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, installed: 3_225_463_910 };
+      } else if (translator) {
         MODEL.translator = { ...MODEL.translator, ready: true, installed: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
       } else if (english) {
         MODEL.english = { ...MODEL.english, ready: true, installed: 335_000_000 };
