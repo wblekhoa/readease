@@ -4,9 +4,10 @@ import { currentLanguage } from "../i18n.ts";
 /** "2,1 MB" - enough digits to tell two copies apart, no more. */
 export function formatSize(bytes: number | null): string | null {
   if (!bytes) return null;
-  const mb = bytes / 1_000_000;
   const locale = currentLanguage() === "vi" ? "vi-VN" : "en-US";
-  return `${mb.toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+  // A 3.2 GB model read "3.225,5 MB" beside its own "3,2 GB" title.
+  const [amount, unit] = bytes >= 1_000_000_000 ? [bytes / 1_000_000_000, "GB"] : [bytes / 1_000_000, "MB"];
+  return `${amount.toLocaleString(locale, { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 export function formatDate(stamp: string | null): string | null {
