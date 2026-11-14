@@ -37,10 +37,15 @@ import {
   type Chime, type NoteReading,
 } from "./ui/SettingsPanel";
 import { VoicesPanel } from "./ui/VoicesPanel";
+import { VoiceLibraryRemoveDialog } from "./ui/VoiceLibrary.tsx";
+import { removeDialogCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
+import type { LibraryId } from "./ui/readingSources";
 import { PronunciationsPanel } from "./ui/PronunciationsPanel";
 import { readPronunciations } from "./ui/pronunciations";
 import {
+  addFeatured,
   canSpeak,
+  engineOf,
   favoritesFirst,
   initialFavorites,
   initialShortlist,
@@ -359,6 +364,14 @@ export default function App() {
      the first-run screen, the hub and the settings panel never disagree
      about what is installed or what is being fetched. */
   const models = useModels();
+  /* The library a person asked to remove: nothing goes before the confirm. */
+  const [removeAsk, setRemoveAsk] = useState<LibraryId | null>(null);
+  /* A removal ran: the voice in use is looked at again once the catalogue
+     comes back, even when it came back empty. */
+  const removalPending = useRef(false);
+  /* The engines the catalogue has listed so far: a new one brings its
+     featured pair onto the quick picker. Null until the first listing. */
+  const seenEngines = useRef<Set<string> | null>(null);
   // One chrome popover at a time, including openers exempted by useDismiss.
   // Closing an outgoing Presence must not dismiss the panel replacing it.
   type ReaderPanel = "voice" | "translation" | "reading" | "cost" | "export";
@@ -1329,14 +1342,45 @@ export default function App() {
     // `voiceId` here is "not read yet", not "nothing fits". (Not `!voiceId`
     // either - a Mac that entered with nothing and downloads from the
     // panel has an empty one legitimately, and must get its first voice.)
-    if (!startupSettled.current || !voices.length) return;
+    if (!startupSettled.current) return;
+    if (!voices.length) {
+      // Everything that could read is gone: no voice in use, so Read is off.
+      if (removalPending.current && voiceId) setVoiceId("");
+      removalPending.current = false;
+      return;
+    }
     const current = voices.find((voice) => voice.id === voiceId);
+    if (voiceId && !current) {
+      // The voice in use went with a library: the language's remembered or
+      // first local voice takes over (never a paid one), else none.
+      const next = voiceAfterRemoval(voices, shortlist, voiceId, readingLanguage, voiceByLanguage.current);
+      removalPending.current = false;
+      if (next) switchVoice(next); else setVoiceId("");
+      return;
+    }
+    removalPending.current = false;
     if (current && canSpeak(current, readingLanguage)) return;
     const local = offeredFor(voices, shortlist, voiceId, readingLanguage)
       .filter((voice) => !isPaidVoice(voice.id));
     const wanted = voiceForTab(voiceByLanguage.current[readingLanguage], local);
     if (wanted && wanted !== voiceId) switchVoice(wanted);
     // Only when the catalogue changes: a tab switch has its own rule.
+  }, [voices]);
+
+  /* A library that was just downloaded brings its featured pair onto the
+     quick picker (RE-VOICE-021), once: the person can take them off again. */
+  useEffect(() => {
+    if (!voices.length) return;
+    const engines = new Set(voices.map(engineOf));
+    const seen = seenEngines.current;
+    seenEngines.current = engines;
+    if (seen === null) return;
+    const added = [...engines].filter((engine) => !seen.has(engine));
+    if (!added.length) return;
+    const known = new Set(voices.map((voice) => voice.id));
+    const next = added.reduce((ids, engine) => addFeatured(ids, engine), shortlist)
+      .filter((id) => known.has(id));
+    if (next.length !== shortlist.length) rememberShortlist(next);
   }, [voices]);
 
   /** Speak one sentence in a voice, so a choice can be heard before it is made.
@@ -1808,15 +1852,44 @@ export default function App() {
     if (translation.error && screen === "external") setReaderPanel("translation");
   }, [translation.error, screen]);
 
+  /* The confirm every Remove goes through (RE-VOICE-020). Built from what is
+     in use now, so the sentences name the voices that would go quiet. */
+  const removeDialog = removeAsk && models.status ? (
+    <VoiceLibraryRemoveDialog
+      copy={removeDialogCopy({
+        id: removeAsk,
+        status: models.status,
+        voices,
+        keysSet,
+        usage: {
+          selected: voiceId,
+          translation: translationVoice(translation.settings, voices),
+          favorites,
+          books: homeShelf.shelf,
+        },
+      })}
+      onCancel={() => setRemoveAsk(null)}
+      onConfirm={() => {
+        const id = removeAsk;
+        setRemoveAsk(null);
+        removalPending.current = true;
+        void models.removeLibrary(id);
+      }}
+    />
+  ) : null;
+
   if (gate === "checking") return null;
   if (gate === "setup") {
     return (
+      <>
       <FirstRun
         models={models}
         voices={voices}
         keysSet={keysSet}
         onSaveKey={saveKey}
         reading={false}
+        onRemove={setRemoveAsk}
+        confirming={removeAsk !== null}
         onEnter={() => {
           setGate("ready");
           // Whatever was fetched: the catalogue and the voice in use follow
@@ -1834,6 +1907,8 @@ export default function App() {
           models.refresh();
         }}
       />
+      {removeDialog}
+      </>
     );
   }
 
@@ -1933,6 +2008,8 @@ export default function App() {
             else { setReaderPanel(null); setHubOpen(true); }
           }}
           output={audioOutput}
+          onRemove={setRemoveAsk}
+          confirming={removeAsk !== null}
           /* Just close. This used to re-list the catalogue on the way out,
              in case a key had been added while the panel was open - but
              `saveKey` already re-lists the moment a key is accepted, and
@@ -2502,6 +2579,8 @@ export default function App() {
             keysSet={keysSet}
             onSaveKey={saveKey}
             reading={reading !== "idle" || exporting}
+            onRemove={setRemoveAsk}
+            confirming={removeAsk !== null}
             onClose={() => {}}
           />
         ) : (
@@ -3026,6 +3105,8 @@ export default function App() {
           keysSet={keysSet}
           onSaveKey={saveKey}
           reading={reading !== "idle" || exporting}
+          onRemove={setRemoveAsk}
+          confirming={removeAsk !== null}
           onClose={() => setHubOpen(false)}
         />
       </Presence>
@@ -3057,6 +3138,7 @@ export default function App() {
               voiceLabel: voices.find(v => v.id === voiceId)?.label ?? voiceId, rate });
           }} />}
       </Presence>
+      {removeDialog}
       <Presence open={quitExportOpen}>
         <ExportQuitPanel onKeep={() => setQuitExportOpen(false)} onQuit={() => {
           setQuitExportOpen(false);

@@ -726,40 +726,22 @@ export const TEXT = {
   /* Two languages, each with a model of its own, so the section is about
      the models rather than the quality of one of them. The sentences that
      send somebody here ("Cài đặt › Mô hình đọc") name it the same way. */
-  "model.build_standard": ["Tiêu chuẩn · 330 MB", "Standard · 330 MB"],
-  "model.build_maximum": ["Cao nhất · 625 MB", "Highest · 625 MB"],
   "model.in_use": ["Đang dùng", "In use"],
   "model.low_memory_hint": [
     "Gợi ý cho máy 8 GB: nhẹ hơn khoảng 0,4 GB RAM, đọc nhanh như nhau",
     "Suggested for 8 GB Macs: about 0.4 GB lighter, reads just as fast",
   ],
   "model.use_build": ["Dùng bản này", "Use this build"],
-  "model.not_downloaded": ["Chưa tải", "Not downloaded"],
-  "model.switch_restart": [
-    "Đổi chất lượng sẽ khởi động lại giọng đọc. Bản chưa tải sẽ được tải trước khi dùng.",
-    "Switching restarts the voice. A build that is not downloaded yet is fetched first.",
-  ],
-  "model.spare_remove": ["Xoá để lấy lại dung lượng", "Remove it to reclaim the space"],
   "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
   "model.preparing": ["Đang tải giọng đọc…", "Downloading the voice…"],
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],
   /* Two models, one per language, each downloaded on request: the settings
      row is where somebody chooses which languages this Mac reads. */
-  "model.english_build": ["Kokoro · 330 MB", "Kokoro · 330 MB"],
-  "model.english_ready": ["Đã tải · {size}", "Downloaded · {size}"],
   "model.download": ["Tải về", "Download"],
-  "model.download_use": ["Tải và dùng", "Download and use"],
-  "model.english_resume": ["Tải tiếp", "Resume"],
-  "model.english_partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
   "model.english_remove": ["Xoá", "Remove"],
   "model.english_downloading": ["Đang tải giọng đọc tiếng Anh…", "Downloading the English voice…"],
   // The VoxCPM2 voices' own section: fourteen voices, both languages.
-  "model.voxcpm_section": ["Giọng VoxCPM2", "VoxCPM2 voices"],
-  "model.voxcpm_build": ["VoxCPM2 · 3,2 GB", "VoxCPM2 · 3.2 GB"],
-  "model.voxcpm_ready": ["Đã tải · {size}", "Downloaded · {size}"],
-  "model.voxcpm_partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
-  "model.voxcpm_missing": ["Chưa tải", "Not downloaded"],
   "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
   "model.voxcpm_no_runtime": ["Chưa có cho máy này", "Not available on this Mac yet"],
   "model.voxcpm_downloading": ["Đang tải giọng VoxCPM2…", "Downloading the VoxCPM2 voices…"],
@@ -772,6 +754,10 @@ export const TEXT = {
   "voicelib.meta": ["{count} giọng · {size}", "{count} {count|voice|voices} · {size}"],
   "voicelib.download": ["Tải", "Download"],
   "voicelib.removing": ["Đang xóa…", "Removing…"],
+  "voicelib.switch_failed": [
+    "Không chuyển được sang bản kia, nên chưa xóa.",
+    "Could not switch to the other build, so nothing was removed.",
+  ],
   "voicelib.busy": ["Chờ việc đang chạy xong", "Wait for the current task to finish"],
   "voicelib.name_fp32": ["VieNeu Cao nhất", "VieNeu Highest"],
   "voicelib.name_int8": ["VieNeu Tiêu chuẩn", "VieNeu Standard"],
@@ -887,12 +873,6 @@ export const TEXT = {
      to add to it (owner, 15/09: "một nơi thống kê để user quản lý và tải
      model hoặc nhập API"). */
   "hub.title": ["Giọng đọc & mô hình", "Voices & models"],
-  "hub.caption": [
-    "Máy này đọc được gì, bằng giọng nào. Tải mô hình hoặc nhập khoá API ở đây.",
-    "What this Mac reads, and with which voices. Download a model or add an API key here.",
-  ],
-  "hub.readable": ["Đọc được", "Can read"],
-  "hub.unreadable": ["Chưa đọc được", "Cannot read yet"],
   "hub.local": ["{engines} trên máy · {count} giọng", "{engines} on this Mac · {count} {count|voice|voices}"],
   "hub.api_voices": ["API · {count} giọng", "API · {count} {count|voice|voices}"],
   "hub.how_to_read": ["Tải mô hình về máy, hoặc nhập khoá API bên dưới.", "Download a model, or add an API key below."],

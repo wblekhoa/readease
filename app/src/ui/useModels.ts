@@ -13,12 +13,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
-import type { Language, ModelStatus } from "./readingSources";
+import type { Language, LibraryId, ModelStatus } from "./readingSources";
+import { canSwitchBeforeRemove } from "./voiceLibrary";
 
 export type ModelJob = {
   /** Which language's model, when this app started the download; null for
    * one already running when the app looked (the message says which). */
   target: Language | "translator" | "voxcpm" | null;
+  /** The VieNeu build a "vi" job fetches ("fp32" or "int8"): the status still
+   * names the old precision while a switch is under way, so the row cannot
+   * read it from there. */
+  build?: string;
   progress: number | null;
   message: string | null;
 };
@@ -36,16 +41,18 @@ export type Models = {
   downloadTranslator: () => Promise<void>;
   removeTranslator: () => Promise<void>;
   cancel: () => void;
-  removeVietnamese: (precision: string) => Promise<void>;
-  removeEnglish: () => Promise<void>;
   downloadVoxcpm: () => Promise<void>;
-  removeVoxcpm: () => Promise<void>;
+  /** The library being removed, and what it says while it goes. */
+  removing: { id: LibraryId; message: string | null } | null;
+  /** Remove one library. Only ever called from the confirm dialog. */
+  removeLibrary: (id: LibraryId) => Promise<void>;
 };
 
 export function useModels(): Models {
   const [status, setStatus] = useState<ModelStatus | null>(null);
   const [job, setJob] = useState<ModelJob | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Models["removing"]>(null);
 
   const refresh = useCallback(() => {
     invoke<{ result: ModelStatus }>("engine_request", { method: "model.status", params: {} })
@@ -59,6 +66,7 @@ export function useModels(): Models {
       (event) => {
         setJob((current) => ({
           target: current?.target ?? null,
+          build: current?.build,
           progress: event.payload.progress,
           message: event.payload.message,
         }));
@@ -86,7 +94,7 @@ export function useModels(): Models {
 
   const downloadVietnamese = useCallback(async (precision: string) => {
     setNote(null);
-    setJob({ target: "vi", progress: null, message: text("model.preparing") });
+    setJob({ target: "vi", build: precision, progress: null, message: text("model.preparing") });
     try {
       // The build loads at construction, so another build means another
       // engine process; the download then runs INSIDE the new process, so
@@ -96,9 +104,9 @@ export function useModels(): Models {
           method: "model.set_precision",
           params: { precision },
         });
-        setJob({ target: "vi", progress: null, message: text("model.restarting") });
+        setJob({ target: "vi", build: precision, progress: null, message: text("model.restarting") });
         await invoke("restart_engine");
-        setJob({ target: "vi", progress: null, message: text("model.preparing") });
+        setJob({ target: "vi", build: precision, progress: null, message: text("model.preparing") });
       }
       await invoke("prepare_model");
     } catch (error) {
@@ -148,26 +156,6 @@ export function useModels(): Models {
     void invoke("engine_request", { method: "model.cancel", params: {} }).catch(() => undefined);
   }, []);
 
-  const removeVietnamese = useCallback(async (precision: string) => {
-    setNote(null);
-    try {
-      await invoke("engine_request", { method: "model.remove_build", params: { precision } });
-    } catch (error) {
-      setNote(engineMessage(error));
-    }
-    refresh();
-  }, [refresh]);
-
-  const removeEnglish = useCallback(async () => {
-    setNote(null);
-    try {
-      await invoke("engine_request", { method: "model.remove_build", params: { engine: "english" } });
-    } catch (error) {
-      setNote(engineMessage(error));
-    }
-    refresh();
-  }, [refresh]);
-
   const downloadVoxcpm = useCallback(async () => {
     setNote(null);
     setJob({ target: "voxcpm", progress: null, message: text("model.voxcpm_downloading") });
@@ -179,19 +167,44 @@ export function useModels(): Models {
     }
   }, []);
 
-  const removeVoxcpm = useCallback(async () => {
+  /* One removal, whichever library. The VieNeu build the engine is set to is
+     the one case with steps: the other build takes over first (set the
+     precision, restart), and the old one goes only if the other came up
+     ready - a Mac is never left with a build that cannot load. */
+  const removeLibrary = useCallback(async (id: LibraryId) => {
     setNote(null);
+    setRemoving({ id, message: null });
     try {
-      await invoke("engine_request", { method: "model.remove_build", params: { engine: "voxcpm" } });
+      if (id === "kokoro") {
+        await invoke("engine_request", { method: "model.remove_build", params: { engine: "english" } });
+      } else if (id === "voxcpm") {
+        await invoke("engine_request", { method: "model.remove_build", params: { engine: "voxcpm" } });
+      } else {
+        const build = id === "vieneu-fp32" ? "fp32" : "int8";
+        const other = status ? canSwitchBeforeRemove(status, build) : null;
+        if (other) {
+          await invoke("engine_request", { method: "model.set_precision", params: { precision: other } });
+          setRemoving({ id, message: text("model.restarting") });
+          await invoke("restart_engine");
+          const now = await invoke<{ result: ModelStatus }>("engine_request", { method: "model.status", params: {} });
+          if (!now.result.ready || now.result.precision !== other) {
+            setNote(text("voicelib.switch_failed"));
+            return;
+          }
+        }
+        await invoke("engine_request", { method: "model.remove_build", params: { precision: build } });
+      }
     } catch (error) {
       setNote(engineMessage(error));
+    } finally {
+      setRemoving(null);
+      refresh();
     }
-    refresh();
-  }, [refresh]);
+  }, [status, refresh]);
 
   return useMemo(() => ({
-    status, setStatus, refresh, job, note,
-    downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeVietnamese, removeEnglish, removeTranslator,
-    downloadVoxcpm, removeVoxcpm,
-  }), [status, refresh, job, note, downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeVietnamese, removeEnglish, removeTranslator, downloadVoxcpm, removeVoxcpm]);
+    status, setStatus, refresh, job, note, removing,
+    downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeTranslator,
+    downloadVoxcpm, removeLibrary,
+  }), [status, refresh, job, note, removing, downloadVietnamese, downloadEnglish, downloadTranslator, cancel, removeTranslator, downloadVoxcpm, removeLibrary]);
 }

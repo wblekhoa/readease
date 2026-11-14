@@ -29,6 +29,8 @@ export type LibraryBook = {
   /** The first few chapter names, for a document's paper cover (23/10). */
   chapter_titles?: string[];
   size_bytes: number | null;
+  /** The voice that last read it, when the engine knows. */
+  voice_id?: string | null;
   imported_at: string | null;
   /** When a passage of it was last heard (the engine's progress row) - the
    * order of the books being read, most recent first. Null until then. */

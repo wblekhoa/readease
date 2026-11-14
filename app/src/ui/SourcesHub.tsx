@@ -1,31 +1,26 @@
-/** What this Mac reads, by language, and how to add to it.
+/** The voice libraries on this Mac and how to add to them.
  *
- * The owner asked for one place that sums it up - which languages the app
- * can read, with which models, which keys are in - and where the download
- * or the key happens (15/09: "một nơi thống kê để user quản lý và tải model
- * hoặc nhập API"). Two frames share the body: the sheet opened from the
- * gear on the home screen, and the first-run screen, which is this body
- * before anything can read.
+ * The owner asked for one place that sums it up - what is on this Mac, how
+ * big it is, which keys are in - and where the download or the key happens
+ * (15/09: "một nơi thống kê để user quản lý và tải model hoặc nhập API").
+ * Two frames share the body: the sheet opened from the gear on the home
+ * screen, and the first-run screen, which is this body before anything can
+ * read.
  *
- * Rows, not cards (HIG §1): each language is a titled group whose first row
- * is the statistic - can it be read, by what - and whose next rows are the
- * model's; the providers are a third group. Nothing here is required:
- * every row is an offer.
+ * Rows, not cards (HIG §1): the libraries are one titled group, then the
+ * translators, then the providers. Nothing here is required: every row is an
+ * offer, and every Remove asks first (RE-VOICE-020).
  */
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { text } from "../i18n";
 import { Button, IconButton, Notice, Surface } from "./controls";
 import { CloseIcon } from "./icons";
-import { GroupedRow, GroupedSection, Scrim, SettingsPage, useDismiss } from "./patterns";
-import { ModelProgress, ModelRows, VoxcpmRows } from "./ModelPanel";
+import { Scrim, SettingsPage, useDismiss } from "./patterns";
+import { ModelProgress } from "./ModelPanel";
+import { VoiceLibraryRows } from "./VoiceLibrary.tsx";
 import { ProviderKeys } from "./ProviderKeys";
 import { isPaidVoice, providerOf } from "./readingCost";
-import {
-  canRead,
-  LANGUAGES,
-  readable,
-  sourcesLine,
-} from "./readingSources";
+import { sourcesLine, type LibraryId } from "./readingSources";
 import type { Models } from "./useModels";
 import type { TranslationSettings } from "./translation";
 import { TranslationSources } from "./TranslationSources";
@@ -39,14 +34,17 @@ export type SourcesProps = {
   onSaveKey: (provider: string, key: string) => Promise<{ ok: boolean; code: string | null }>;
   /** Something is being read: nothing is fetched or removed under it. */
   reading: boolean;
-  /** RE-PLAY-030: the translators, between the languages and the API keys. */
+  /** RE-PLAY-030: the translators, between the libraries and the API keys. */
   translation?: ReactNode;
+  /** Asks to remove a library: the app opens the confirm. Nothing goes before it. */
+  onRemove: (id: LibraryId) => void;
+  /** The confirm is open: the sheet must not dismiss itself under it. */
+  confirming?: boolean;
 };
 
 export { sourcesLine };
 
-export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, translation }: SourcesProps) {
-  const { status } = models;
+export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, translation, onRemove }: SourcesProps) {
   const voicesOf = Object.fromEntries(
     voices.filter((voice) => isPaidVoice(voice.id)).reduce((counts, voice) => {
       const provider = providerOf(voice.id);
@@ -56,39 +54,7 @@ export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, tr
   );
   return (
     <>
-      {LANGUAGES.map((language) => {
-        const found = readable(language, status, voices, keysSet);
-        return (
-          <Fragment key={language}>
-          <GroupedSection
-            title={text(language === "vi" ? "voices.language_vi" : "voices.language_en")}
-          >
-            {/* The statistic first: the question the owner asked this place
-                to answer, before any row that changes the answer. */}
-            <GroupedRow
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 shrink-0 rounded-full ${canRead(found) ? "bg-ok" : "bg-edge-strong"}`}
-                  />
-                  {text(canRead(found) ? "hub.readable" : "hub.unreadable")}
-                </span>
-              }
-              subtitle={sourcesLine(language, status, voices, keysSet)}
-            />
-            <ModelRows language={language} models={models} reading={reading} />
-          </GroupedSection>
-          {/* The Vietnamese model's builds load at construction: using the
-              other one restarts the engine, and the rows say so once - as a
-              small callout below the list, off its row dividers (owner, 20/10). */}
-          {language === "vi" && (
-            <Notice tone="info" compact className="mt-3 block">{text("model.switch_restart")}</Notice>
-          )}
-          </Fragment>
-        );
-      })}
-      <VoxcpmRows models={models} reading={reading} />
+      <VoiceLibraryRows models={models} voices={voices} reading={reading} onRemove={onRemove} />
       {translation}
       <ProviderKeys
         title={text("hub.section_api")}
@@ -102,7 +68,7 @@ export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, tr
 }
 
 /** The sheet the gear on the home screen opens. */
-export function SourcesHub({ onClose, translationSummary, translationSettings, onOpenTranslation, page = false, ...sources }: SourcesProps & {
+export function SourcesHub({ onClose, translationSummary, translationSettings, onOpenTranslation, page = false, confirming = false, ...sources }: SourcesProps & {
   onClose: () => void;
   /** A page of its own from the side column (owner, 22/10), not a sheet. */
   page?: boolean;
@@ -113,7 +79,7 @@ export function SourcesHub({ onClose, translationSummary, translationSettings, o
   const downloading = sources.models.job !== null;
   // Esc and a click outside close it - not over a running download, which
   // would go on behind a closed sheet with nothing on screen to say so.
-  const sheet = useDismiss(onClose, !downloading && !page);
+  const sheet = useDismiss(onClose, !downloading && !page && !confirming);
   const rows = (
     <ReadingSources {...sources} translation={
       <TranslationSources settings={translationSettings} summary={translationSummary}
@@ -125,7 +91,7 @@ export function SourcesHub({ onClose, translationSummary, translationSettings, o
      at the foot of a long page it was out of view while every button was
      locked - the trap the sheet's footer was moved out of on 27/09. */
   if (page) return (
-    <SettingsPage caption={text("hub.caption")}>
+    <SettingsPage>
       <ModelProgress models={sources.models} className="mb-2" />
       {rows}
     </SettingsPage>
@@ -147,7 +113,6 @@ export function SourcesHub({ onClose, translationSummary, translationSettings, o
       <div className="flex shrink-0 items-start gap-3 px-6 pb-2 pt-5">
         <div className="min-w-0 flex-1">
           <h2 className="m-0 text-base font-bold">{text("hub.title")}</h2>
-          <p className="m-0 mt-1 text-xs text-ink-mute">{text("hub.caption")}</p>
         </div>
         <IconButton
           onClick={onClose}
