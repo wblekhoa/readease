@@ -17,6 +17,13 @@ here; REQ-IDs were introduced on 2026-10-10, so only releases whose shipped beha
 The landing page `wblekhoa.github.io/readease` links the newest release at view time, and the author's portfolio presents the
 product at `website:/projects/readease`.
 
+## Next release (not yet shipped)
+- **What changed for users**:
+  - The speech runtime (onnxruntime) used to start its own usage reporting when the engine started, which `PRIVACY.md` says ReadEase does not do; it is now switched off. This also removes a rare crash when the engine quit.
+- **REQ-IDs shipped**: RE-PRIVACY-001.
+- **Channel**: not released yet.
+- **Shown in**: GitHub release notes (to add when released).
+
 ## v0.1.27 · 2026-11-04
 - **What changed for users**:
   - The window no longer opens bigger than the screen. A saved size restored across a Retina panel and a regular monitor could come back doubled and keep growing; the window now reopens inside a screen, and a size as large as the screen resets to 1280×820 (at most 90% of the screen), centred.

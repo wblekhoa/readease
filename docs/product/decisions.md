@@ -12,6 +12,16 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · onnxruntime's own telemetry is switched off in every engine process
+- **Context**: `PRIVACY.md` says ReadEase sends no telemetry, but the engine imports onnxruntime (English voices), and
+  onnxruntime 1.29 starts its own usage reporting at import (the process goes from 1 to 3 threads). Crash reports show
+  that worker racing interpreter shutdown and aborting the process (exit 134). Whether an event left the Mac was
+  inferred from stack traces, not from traffic.
+- **Decision**: `src/vieneu_reader/__init__.py` sets `ORT_DISABLE_TELEMETRY=1` (a value already set wins) before any
+  module can import onnxruntime; the engine entry imports the package first. Owner approved a short honest release note.
+- **Evidence**: `tests/test_privacy_telemetry.py`; REQ RE-PRIVACY-001.
+- **Reversal**: a new entry here; the promise in `PRIVACY.md` would have to change with it.
+
 ## 2026-11-14 · The earlier build is put back only when the app runs and that build is whole
 - **Context**: the entry below says a cancelled or failed download puts the earlier build back. That holds only while the
   app keeps running (what it remembers is not saved) and only when the earlier build is whole on disk. Otherwise the
