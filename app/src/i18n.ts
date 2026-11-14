@@ -1217,7 +1217,8 @@ const RUNTIME_EN: Record<string, string> = {
   "Tệp bộ dịch tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded translator does not match the verified file. Try downloading again.",
   // The VoxCPM2 voice's download, in the same voice as the translator's.
   "Giọng VoxCPM2 đã sẵn sàng.": "The VoxCPM2 voice is ready.",
-  "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…": "Downloading the VoxCPM2 voice (about 3.2 GB)…",
+  // The engine's sentence carries a size; the shell drops it before showing it (`progressMessage`).
+  "Đang tải giọng VoxCPM2…": "Downloading the VoxCPM2 voices…",
   "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the VoxCPM2 voice. Check your connection and free space, then try again.",
   "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded VoxCPM2 voice does not match the verified file. Try downloading again.",
   "Máy này chưa có bộ chạy giọng VoxCPM2, nên chưa tải giọng được.": "This Mac does not have the VoxCPM2 runtime yet, so the voice cannot be downloaded.",

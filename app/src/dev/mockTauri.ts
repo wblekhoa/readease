@@ -878,6 +878,11 @@ function rememberSettings() {
 /* Apple Books, as the panel sees it: one already in the library, one to
  * import, one purchased (encrypted), one without highlights. Import and
  * sync mutate the shelf so the flow can be watched end to end. */
+/* What the status says of the VoxCPM2 download: the weights, what they weigh on
+ * disk, and the runtime archive a build that pins one would add. */
+const VOXCPM_WEIGHTS_BYTES = 3_225_461_623;
+const VOXCPM_ON_DISK_BYTES = 3_225_463_910;
+const VOXCPM_RUNTIME_BYTES = 85_700_000;
 /* The model the app thinks is installed - mutable, because switching build
  * and removing a spare are the two things the model panel DOES, and a
  * fixture that never changes cannot show either of them happening. */
@@ -888,7 +893,10 @@ const MODEL: {
   memory_bytes: number;
   english: { ready: boolean; installed: number; download_bytes: number };
   translator: { ready: boolean; installed: number; download_bytes: number; path: string | null };
-  voxcpm: { ready: boolean; supported: boolean; runtime: boolean; weights_ready: boolean; voices: number; installed: number; download_bytes: number };
+  voxcpm: {
+    ready: boolean; supported: boolean; runtime: boolean; runtime_download: boolean; runtime_current: boolean;
+    weights_ready: boolean; voices: number; installed: number; download_bytes: number;
+  };
 } = {
   ready: true,
   precision: "fp32",
@@ -901,16 +909,33 @@ const MODEL: {
   // RE-PLAY-031: ReadEase's own translator, not downloaded - a fresh install.
   // `?translator=ready` starts with it on this Mac.
   translator: { ready: false, installed: 0, download_bytes: 1_133_080_448, path: null },
-  // The VoxCPM2 voices, not downloaded on a Mac that has their runtime.
+  // The VoxCPM2 voices, not downloaded on a Mac that has their runtime and
+  // whose build pins none (the real app today: `runtime_download` false).
   // `?voxcpm=1` starts with them here; `?voxcpm=unsupported` and
-  // `?voxcpm=no_runtime` show the two rows with no button.
-  voxcpm: { ready: false, supported: true, runtime: true, weights_ready: false, voices: 14, installed: 0, download_bytes: 3_225_461_623 },
+  // `?voxcpm=no_runtime` show the two rows with no button; `?voxcpm=pin`
+  // shows a build that pins a runtime, with nothing here yet;
+  // `?voxcpm=runtime` the weights whole and the runtime still to fetch.
+  voxcpm: {
+    ready: false, supported: true, runtime: true, runtime_download: false, runtime_current: true,
+    weights_ready: false, voices: 14, installed: 0, download_bytes: VOXCPM_WEIGHTS_BYTES,
+  },
 };
 {
   const voxcpm = new URLSearchParams(window.location.search).get("voxcpm");
-  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: 3_225_463_910 };
+  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES, download_bytes: 0 };
   if (voxcpm === "unsupported") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false };
-  if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false };
+  if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false, runtime_current: false };
+  // A pinned runtime, nothing here: Download brings the runtime and the weights as one.
+  if (voxcpm === "pin") {
+    MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false, runtime_download: true, runtime_current: false, download_bytes: VOXCPM_WEIGHTS_BYTES + VOXCPM_RUNTIME_BYTES };
+  }
+  // The weights whole, the runtime to fetch: Resume, and the size is the archive alone.
+  if (voxcpm === "runtime") {
+    MODEL.voxcpm = {
+      ...MODEL.voxcpm, runtime: false, runtime_download: true, runtime_current: false,
+      weights_ready: true, installed: VOXCPM_ON_DISK_BYTES, download_bytes: VOXCPM_RUNTIME_BYTES,
+    };
+  }
   // A download that stopped half way: bytes on disk, weights not whole.
   if (voxcpm === "partial") MODEL.voxcpm = { ...MODEL.voxcpm, installed: 1_400_000_000 };
   // Whole on disk, but this Mac can no longer run it: Remove is the only row action.
@@ -1199,7 +1224,14 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
       }
       if (params.engine === "voxcpm") {
         const was = MODEL.voxcpm.installed > 0;
-        MODEL.voxcpm = { ...MODEL.voxcpm, ready: false, weights_ready: false, installed: 0 };
+        // With a pin the runtime goes too and comes back with Download; without
+        // one it stays (a hand-installed runtime cannot be fetched back).
+        const pinned = MODEL.voxcpm.runtime_download;
+        MODEL.voxcpm = {
+          ...MODEL.voxcpm, ready: false, weights_ready: false, installed: 0,
+          ...(pinned ? { runtime: false, runtime_current: false } : {}),
+          download_bytes: VOXCPM_WEIGHTS_BYTES + (pinned ? VOXCPM_RUNTIME_BYTES : 0),
+        };
         if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
         return { removed: was };
       }
@@ -1644,8 +1676,14 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     // The engine's own sentences (kokoro.py / vieneu.py `prepare_model`),
     // word for word: the shell translates them through RUNTIME_EN, and a
     // mock that made up its own ("… 38%") could never show whether it does.
+    // The runtime phase first when the build pins one this Mac lacks
+    // (`?voxcpm=pin`, `?voxcpm=runtime`), then the weights; four lines and "ready".
+    const runtimeLines = MODEL.voxcpm.runtime_download && !MODEL.voxcpm.runtime_current
+      ? (MODEL.voxcpm.weights_ready ? 4 : 2) : 0;
     const said = voxcpm
-      ? [...Array(4).fill("Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"), "Giọng VoxCPM2 đã sẵn sàng."]
+      ? [...Array(runtimeLines).fill("Đang chuẩn bị giọng đọc…"),
+         ...Array(4 - runtimeLines).fill("Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"),
+         "Giọng VoxCPM2 đã sẵn sàng."]
       : translator
       ? ["Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…",
          "Đang tải bộ dịch (khoảng 1,1 GB)…", "Bộ dịch đã sẵn sàng."]
@@ -1663,7 +1701,10 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     if (!DOWNLOAD_HOLD) downloadTimers.push(setTimeout(() => {
       downloadTimers = [];
       if (voxcpm) {
-        MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: 3_225_463_910 };
+        MODEL.voxcpm = {
+          ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES,
+          runtime: true, runtime_current: true, download_bytes: 0,
+        };
       } else if (translator) {
         MODEL.translator = { ...MODEL.translator, ready: true, installed: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
       } else if (english) {

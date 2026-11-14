@@ -2,16 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { setLanguage } from "../src/i18n.ts";
+import { runtime, setLanguage, TEXT, text, type TextKey } from "../src/i18n.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 import {
   canSwitchBeforeRemove,
   featuredAfterArrival,
+  jobAfterProgress,
   libraryHeading,
   libraryName,
   libraryOfJob,
   librariesForLanguage,
   libraryRows,
+  progressMessage,
   removeDialogCopy,
   rowSubtitle,
   translationInUse,
@@ -479,4 +481,91 @@ test("the mock lists the 14 VoxCPM2 voices with their names, the featured pair i
   assert.equal(ids.length, 14);
   assert.equal(new Set(ids).size, 14);
   assert.ok(ids.includes(BAO.id) && ids.includes(THU_HA.id));
+});
+
+// The VoxCPM2 download: weights whole, runtime to fetch; sizes come from the status.
+const PINNED = { runtime_download: true, runtime_current: false, runtime: false };
+
+test("row: weights whole and the runtime still to fetch is a Resume row that is not ready", () => {
+  const st = status({ voxcpm: { ...VOX_OK, ...PINNED, weights_ready: true, installed: VOX_BYTES, download_bytes: 118 * MB } });
+  const r = row(rowsOf(st), "voxcpm");
+  assert.equal(r.state, "partial");
+  assert.equal(r.download, "resume");
+  assert.equal(r.remove, true);
+  setLanguage("vi");
+  assert.equal(rowSubtitle(r), "Tải chưa xong · 3,2 GB đã về máy");
+});
+
+test("row: a pin and nothing on disk offers Download with the size the status gives", () => {
+  const sized = (bytes: number) => row(rowsOf(status({ voxcpm: { ...VOX_OK, ...PINNED, download_bytes: bytes } })), "voxcpm");
+  setLanguage("vi");
+  assert.equal(sized(3_343_461_623).download, "download");
+  assert.equal(rowSubtitle(sized(3_343_461_623)), "14 giọng · 3,3 GB");
+  assert.equal(rowSubtitle(sized(3_225_461_623)), "14 giọng · 3,2 GB");
+  setLanguage("en");
+  assert.equal(rowSubtitle(sized(3_800_000_000)), "14 voices · 3.8 GB");
+  setLanguage("vi");
+});
+
+test("row: no pin and no runtime keeps the not-available copy", () => {
+  const r = row(rowsOf(status({ voxcpm: { ...VOX_OK, runtime: false, runtime_current: false, runtime_download: false } })), "voxcpm");
+  assert.equal(r.state, "no_runtime");
+  assert.equal(r.download, null);
+  setLanguage("vi");
+  assert.match(rowSubtitle(r), /Chưa có cho máy này/);
+});
+
+test("no string states the VoxCPM2 download size: the row and its progress read it from the status", () => {
+  const sizeIn = /\d[.,]?\d*\s?(GB|MB)/;
+  for (const key of Object.keys(TEXT) as TextKey[]) {
+    for (const language of ["vi", "en"] as const) {
+      setLanguage(language);
+      const line = text(key);
+      if (/VoxCPM2/.test(line)) assert.doesNotMatch(line, sizeIn, `${key} (${language}) hardcodes a size`);
+    }
+  }
+  // The engine still words its weights phase with a size; the row shows it without.
+  const engineSaid = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…";
+  assert.equal(progressMessage(engineSaid), "Đang tải giọng VoxCPM2…");
+  setLanguage("en");
+  assert.equal(runtime(progressMessage(engineSaid)), "Downloading the VoxCPM2 voices…");
+  setLanguage("vi");
+  // Other models' sentences, and the runtime phase, pass through untouched.
+  assert.equal(progressMessage("Đang tải bộ dịch (khoảng 1,1 GB)…"), "Đang tải bộ dịch (khoảng 1,1 GB)…");
+  assert.equal(progressMessage("Đang chuẩn bị giọng đọc…"), "Đang chuẩn bị giọng đọc…");
+});
+
+test("progress events: thousands of unpack events change the job once per percent, not once per event", () => {
+  type Job = { target: "voxcpm" | null; build?: string; progress: number | null; message: string | null };
+  let job: Job | null = { target: "voxcpm", progress: null, message: "Đang chuẩn bị giọng đọc…" };
+  const seen = new Set<Job>();
+  const message = "Đang chuẩn bị giọng đọc…";
+  for (let index = 0; index <= 5_000; index++) {
+    job = jobAfterProgress(job, { progress: index / 5_000, message });
+    seen.add(job!);
+  }
+  // 100 whole percents, "done", and the job the download started with.
+  assert.ok(seen.size <= 102, `${seen.size} distinct jobs for 5001 events`);
+  assert.equal(job!.progress, 1);
+  // A new sentence is shown at once; a job none started is created from the event.
+  const next = jobAfterProgress(job, { progress: 1, message: "Giọng VoxCPM2 đã sẵn sàng." });
+  assert.equal(next!.message, "Giọng VoxCPM2 đã sẵn sàng.");
+  assert.deepEqual(jobAfterProgress(null, { progress: 0.2, message }), { target: null, build: undefined, progress: 0.2, message });
+  // An unchanged event hands back the very same object (no state change, no render).
+  assert.equal(jobAfterProgress(next, { progress: 1, message: "Giọng VoxCPM2 đã sẵn sàng." }), next);
+});
+
+test("the mock reports the runtime fields and has a state for 'weights whole, runtime to download'", () => {
+  const source = readFileSync(new URL("../src/dev/mockTauri.ts", import.meta.url), "utf8");
+  const start = source.indexOf("voxcpm: {\n    ready: false, supported: true");
+  const defaults = source.slice(start, source.indexOf("},", start));
+  // The real app pins nothing today: the default is a runtime that is here, with no download.
+  assert.match(defaults, /runtime_download: false, runtime_current: true/);
+  assert.match(defaults, /download_bytes: VOXCPM_WEIGHTS_BYTES/);
+  const state = source.slice(source.indexOf('if (voxcpm === "runtime")'), source.indexOf("}", source.indexOf('if (voxcpm === "runtime")') + 40));
+  assert.match(state, /runtime: false, runtime_download: true, runtime_current: false/);
+  assert.match(state, /weights_ready: true/);
+  assert.match(state, /download_bytes: VOXCPM_RUNTIME_BYTES/);
+  // A finished download leaves nothing to fetch.
+  assert.match(source, /runtime: true, runtime_current: true, download_bytes: 0/);
 });

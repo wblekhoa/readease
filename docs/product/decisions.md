@@ -12,6 +12,19 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · The VoxCPM2 row follows the runtime download
+- **Context**: the engine now reports `runtime_download`, `runtime_current` and a `download_bytes` that adds the runtime
+  archive. The row used to read whole weights as ready and offered Download only on a Mac that already had the runtime.
+- **Decision (AI default, not owner-confirmed)**: the row offers Download (Resume when bytes are on disk) whenever the
+  weights are missing, or a pinned runtime is missing or not the pinned one; it is ready only when the weights are whole
+  and the runtime is usable. `runtime_download` alone is not read as "missing": it stays true once the runtime is here.
+  With no pin (none ships today) a Mac without a runtime keeps the not-available copy. No string states the download
+  size: the row reads it from the status, and the weights phase's progress sentence is shown without the size the
+  engine words it with.
+- **Evidence**: `app/tests/readingSources.test.ts`, `app/tests/voiceLibrary.test.ts`; REQ RE-VOICE-017, RE-VOICE-019,
+  RE-VOICE-023.
+- **Reversal**: a new entry here.
+
 ## 2026-11-14 · Voice library fixes after review: one accent, stored ids kept, a rollback, the translator asks
 - **Context**: an independent review of the one voice library found that removing a library dropped its stored
   quick-picker ids, that a failed switch before removing the VieNeu build in use was not rolled back, and that the

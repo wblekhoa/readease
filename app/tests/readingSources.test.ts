@@ -140,10 +140,52 @@ test("VoxCPM2 row 3: no runtime and no way to fetch one", () => {
   assert.deepEqual(voxcpmRow(BOX({ runtime: false, runtime_download: true })), { state: "missing", download: true, remove: false });
 });
 
-test("VoxCPM2 row 4: whole weights read as ready even without the runtime up yet", () => {
+test("VoxCPM2 row 4: whole weights without the runtime to fetch are an unfinished download", () => {
+  // A pin is set (`runtime_download`), the weights are whole, the runtime is not here: Resume, not ready.
+  assert.deepEqual(
+    voxcpmRow(BOX({ runtime: false, runtime_download: true, runtime_current: false, weights_ready: true, installed: 3_225_463_910 })),
+    { state: "partial", download: true, remove: true },
+  );
+  // An older engine says nothing about `runtime_current`: `runtime` stands in for it.
   assert.deepEqual(
     voxcpmRow(BOX({ runtime: false, runtime_download: true, weights_ready: true, installed: 3_225_463_910 })),
+    { state: "partial", download: true, remove: true },
+  );
+});
+
+const PIN = { runtime_download: true };
+const GB3 = 3_225_463_910;
+
+test("VoxCPM2 row 4b: the states a pin and a runtime make", () => {
+  // No pin ships today: a Mac with its own runtime and nothing else offers the weights.
+  assert.deepEqual(voxcpmRow(BOX({ runtime_current: true })), { state: "missing", download: true, remove: false });
+  // No pin and no runtime: the not-available copy, no button.
+  assert.deepEqual(voxcpmRow(BOX({ runtime: false, runtime_current: false })), { state: "no_runtime", download: false, remove: false });
+  // A pin and nothing here: Download.
+  assert.deepEqual(voxcpmRow(BOX({ ...PIN, runtime: false, runtime_current: false })), { state: "missing", download: true, remove: false });
+  // A pin and a hand-installed runtime (no marker, so not current), weights whole: Resume.
+  assert.deepEqual(
+    voxcpmRow(BOX({ ...PIN, runtime: false, runtime_current: false, weights_ready: true, installed: GB3 })),
+    { state: "partial", download: true, remove: true },
+  );
+  // A pin, everything current: ready, no button (the pin stays true when the runtime is current).
+  assert.deepEqual(
+    voxcpmRow(BOX({ ...PIN, ready: true, runtime: true, runtime_current: true, weights_ready: true, installed: GB3 })),
     { state: "ready", download: false, remove: true },
+  );
+  // A pin, the runtime current, the weights partial: Resume.
+  assert.deepEqual(
+    voxcpmRow(BOX({ ...PIN, runtime: true, runtime_current: true, installed: 1_400_000_000 })),
+    { state: "partial", download: true, remove: true },
+  );
+  // A pin, the runtime current, the weights missing: Download (the pin alone must not hide it).
+  assert.deepEqual(voxcpmRow(BOX({ ...PIN, runtime: true, runtime_current: true })), { state: "missing", download: true, remove: false });
+});
+
+test("VoxCPM2 row 4c: a Mac that cannot run it never offers the runtime", () => {
+  assert.deepEqual(
+    voxcpmRow(BOX({ ...PIN, supported: false, runtime: false, runtime_current: false, weights_ready: true, installed: GB3 })),
+    { state: "unsupported", download: false, remove: true },
   );
 });
 

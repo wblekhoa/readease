@@ -40,8 +40,8 @@ export type ModelStatus = {
   english?: { ready: boolean; installed: number; download_bytes: number };
   /** RE-PLAY-031: ReadEase's own translator; absent on an older engine. */
   translator?: { ready: boolean; installed: number; download_bytes: number; path: string | null };
-  /** The VoxCPM2 voices; absent on an engine without them. `installed`
-   * counts the weights only - Remove keeps the runtime. */
+  /** The VoxCPM2 voices; absent on an engine without them. `installed` counts
+   * what Remove takes back; `download_bytes` what a download would fetch now. */
   voxcpm?: VoxcpmStatus;
 };
 
@@ -49,15 +49,22 @@ export type VoxcpmStatus = {
   ready: boolean;
   /** Apple Silicon with 16 GB or more. */
   supported: boolean;
-  /** The runtime is on this Mac (it has no download yet). */
+  /** The runtime this build can run is on this Mac. */
   runtime: boolean;
-  /** The runtime has a download here. Absent means false (an older engine). */
+  /** This build pins a runtime to download and this Mac can run it. It stays
+   * true once the runtime is here: read it with `runtime_current`. Absent
+   * means false (an older engine). */
   runtime_download?: boolean;
+  /** The installed runtime is the pinned one (with no pin: an executable one
+   * put there by hand). Absent on an older engine: `runtime` stands in. */
+  runtime_current?: boolean;
   /** The weights are whole on disk, whether or not the runtime is there. */
   weights_ready?: boolean;
   /** How many voices the library brings (the catalogue size). */
   voices?: number;
   installed: number;
+  /** The weights still missing plus the runtime archive when it is missing or
+   * stale: what Download fetches now, 0 when everything is here. */
   download_bytes: number;
 };
 
@@ -65,22 +72,26 @@ export type VoxcpmStatus = {
 export const ON_DISK_BYTES = 1_000_000;
 
 /** What the VoxCPM2 row says and offers. Only a Mac that can run the voices
- * AND has (or can fetch) the runtime gets a Download button; anything on
- * disk can always be removed, whatever else is missing. */
+ * gets a Download button, and only when something is missing that Download
+ * can bring: the weights, or a runtime the build pins and this Mac lacks.
+ * Anything on disk can always be removed, whatever else is missing. */
 export type VoxcpmRow = {
   state: "ready" | "partial" | "missing" | "unsupported" | "no_runtime";
   download: boolean;
   remove: boolean;
 };
 
-/** The six checks, in order: ready; this Mac cannot run it; no runtime and
- * none to fetch; whole weights; some weights; nothing. */
+/** The checks, in order: ready; this Mac cannot run it; no runtime here and
+ * none to fetch; whole weights and a usable runtime; some bytes on disk;
+ * nothing. Whole weights with the runtime still to fetch is an unfinished
+ * download (Resume), not a ready library. */
 export function voxcpmRow(voxcpm: VoxcpmStatus): VoxcpmRow {
   const remove = voxcpm.installed >= ON_DISK_BYTES;
   if (voxcpm.ready) return { state: "ready", download: false, remove };
   if (!voxcpm.supported) return { state: "unsupported", download: false, remove };
-  if (!voxcpm.runtime && !voxcpm.runtime_download) return { state: "no_runtime", download: false, remove };
-  if (voxcpm.weights_ready) return { state: "ready", download: false, remove };
+  const usable = voxcpm.runtime_current ?? voxcpm.runtime;
+  if (!usable && !voxcpm.runtime_download) return { state: "no_runtime", download: false, remove };
+  if (usable && voxcpm.weights_ready) return { state: "ready", download: false, remove };
   if (remove) return { state: "partial", download: true, remove };
   return { state: "missing", download: true, remove };
 }

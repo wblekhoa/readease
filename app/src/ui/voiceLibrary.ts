@@ -77,6 +77,34 @@ export function libraryOfJob(job: JobRef | null, status: ModelStatus | null): Li
   return null;
 }
 
+/** One progress event of a model job, as the engine sends it. */
+export type JobProgress = { progress: number; message: string };
+
+/** The job after a progress event. A download that unpacks thousands of
+ * files sends thousands of events, and every new job object re-renders the
+ * whole app, so an event that moves the bar within the same whole percent (done counts apart) and
+ * says the same words hands back the job it was given. A job nobody started
+ * (a download already running when the app looked) is created from the event. */
+export function jobAfterProgress<J extends { target: string | null; build?: string; progress: number | null; message: string | null }>(
+  current: J | null,
+  event: JobProgress,
+): J {
+  const percent = (progress: number) => (progress >= 1 ? 101 : Math.floor(progress * 100));
+  if (current && current.message === event.message && current.progress !== null
+    && percent(current.progress) === percent(event.progress)) {
+    return current;
+  }
+  return { target: current?.target ?? null, build: current?.build, progress: event.progress, message: event.message } as J;
+}
+
+/** What a job's progress line says. The engine words the VoxCPM2 weights
+ * phase with a size ("khoảng 3,2 GB") that is true only for a first
+ * download; the row shows the sizes the status gives, so that parenthesis is
+ * dropped from the sentence. Other messages pass through. */
+export function progressMessage(message: string): string {
+  return message.includes("VoxCPM2") ? message.replace(/ \(khoảng [\d.,]+ [GM]B\)/, "") : message;
+}
+
 const buildOf = (id: LibraryId): "fp32" | "int8" => (id === "vieneu-fp32" ? "fp32" : "int8");
 const otherBuild = (build: string): "fp32" | "int8" => (build === "fp32" ? "int8" : "fp32");
 const onDisk = (bytes: number | undefined) => (bytes ?? 0) >= ON_DISK_BYTES;

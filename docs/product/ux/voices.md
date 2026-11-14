@@ -41,7 +41,8 @@ relations:
   total on disk in the heading. Under each name one line: voices and size. A row is not downloaded (**Tải**),
   downloading (progress and **Hủy tải** on that row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use
   also **Dùng bản này**; the one in use says "Đang dùng" when the other is on disk), or without a button and with the
-  reason when this Mac cannot run it. Every row button is neutral: the accent stays for one action per screen
+  reason when this Mac cannot run it. VoxCPM2 whose weights are whole but whose runtime is still to be downloaded reads as
+  partial (**Tải tiếp**), with the size already on this Mac. The sizes shown are the ones the engine reports. Every row button is neutral: the accent stays for one action per screen
   (**Bắt đầu đọc** on the first run). On a Mac with 8 GB of memory or less the Standard row reads "330 MB · Hợp máy
   8 GB" ("330 MB · Suits 8 GB Macs"). Buttons are disabled, with the reason as their title, while a download, a
   removal, a reading or an export runs.
@@ -112,6 +113,7 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+- 2026-11-14: RE-VOICE-017/023 - the VoxCPM2 row offers **Tải** or **Tải tiếp** when the runtime is still to be downloaded, and shows ready only when the voices can speak.
 - 2026-11-14: RE-VOICE-019/020/021, RE-PLAY-031 - row buttons neutral (one accent per screen), **Tải** for the translator, "330 MB · Hợp máy 8 GB" on the 8 GB row, "{size} trên máy" in the heading, a confirm before the translator goes, focus back on Xóa after Hủy, the mock lists all 14 VoxCPM2 voices.
 - 2026-11-14: RE-VOICE-019/020/021/022 - one voice library list with the total, a confirm dialog before every Remove, featured voices on the quick picker, a voice fallback after a removal.
 - 2026-11-14: RE-VOICE-017 - a VoxCPM2 row in Voices & models (Download / Remove; the runtime stays).
