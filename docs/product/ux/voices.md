@@ -8,7 +8,7 @@ updated: 2026-11-14
 summary: "How a reader chooses what ReadEase reads with: first-run choices, Voices & models downloads and builds, a language-first voice list with previews and favourites, and paid API voices with key, cost and budget."
 tags: [area/voice, stack/react, stack/tauri, surface/macos]
 relations:
-  specifies: [readease:app/src/screens/Setup.tsx, readease:app/src/ui/ModelPanel.tsx, readease:app/src/ui/VoicesPanel.tsx, readease:app/src/ui/ProviderKeys.tsx]
+  specifies: [readease:app/src/screens/Setup.tsx, readease:app/src/ui/ModelPanel.tsx, readease:app/src/ui/VoiceLibrary.tsx, readease:app/src/ui/SourcesHub.tsx, readease:app/src/ui/VoicesPanel.tsx, readease:app/src/ui/ProviderKeys.tsx]
   dependsOn: [readease-logic-voices]
 ---
 # ReadEase — Voices and models (UX)
@@ -24,23 +24,35 @@ relations:
   figure shown before pressing Read.
 
 ## Scope
-- Included: the first-run screen "Choose how to read, to begin", **Voices & models** (local models per language, the
-  Vietnamese build choice, API voices and keys), the voice list (filters, preview, favourites), Cost and scope for paid
+- Included: the first-run screen "Choose how to read, to begin", **Voices & models** (the voice library, API voices
+  and keys), the voice list (filters, preview, favourites), Cost and scope for paid
   voices.
 - Excluded: speech pacing and chimes (`ux/reading.md`).
 
 ## Current truth
-- **Three ways to read**: Vietnamese on-device (VieNeu-TTS; *Standard* ~330 MB or *Highest* ~625 MB), English on-device
-  (Kokoro-82M, ~330 MB, six American voices), or paid API voices (OpenAI, ElevenLabs) on the reader's own key. None is
-  required.
-- **First run** lists what this Mac can read with, one row per model with its size and **Download and use**. **Start
-  reading** is always available and opens the Read home. The screen shows on launch only while nothing at all can read.
-- **Voices & models** (home screen button and the gear in the control bar) shows each language's model: download with
-  progress and Cancel, switch build (asks first and says how much would be downloaded), remove a build not in use. On a
-  Mac with 8 GB of memory or less it suggests the Standard build.
-- **VoxCPM2 voices** (14, Vietnamese and English) have their own row in Voices & models: "Downloaded · 3.2 GB" with
-  Remove, Download (Resume when unfinished), or no button with the reason - this Mac cannot run it, or its runtime is not
-  here yet. Remove frees the weights; the voices leave the list and a chosen one falls back as for any removed model.
+- **Three ways to read**: Vietnamese on-device (VieNeu-TTS; *Standard* ~330 MB or *Highest* ~625 MB, or the VoxCPM2
+  voices), English on-device (Kokoro-82M, ~330 MB, six American voices), or paid API voices (OpenAI, ElevenLabs) on the
+  reader's own key. None is required.
+- **First run** lists what this Mac can read with, the same four library rows as Voices & models, each with its size and
+  **Download**. **Start reading** is always available and opens the Read home. The screen shows on launch only while
+  nothing at all can read.
+- **Voices & models** (home screen button and the gear in the control bar) opens with **Thư viện giọng · 4,0 GB**: one
+  list, four rows (VieNeu Standard, VieNeu Highest, Kokoro, VoxCPM2), the total on disk in the heading. Under each
+  name one line: voices and size. A row is not downloaded (**Tải về**), downloading (progress and **Hủy tải** on that
+  row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use also **Dùng bản này**; the one in use says
+  "Đang dùng" when the other is on disk), or without a button and with the reason when this Mac cannot run it. On a Mac
+  with 8 GB of memory or less the Standard build is suggested. Buttons are disabled, with the reason as their title,
+  while a download, a removal, a reading or an export runs.
+- **Remove always asks.** The dialog names the library, what it frees, how many voices go, and which of them are in use
+  (the chosen voice, the translation voice, books last read by it, favourites) - the first three by name, the rest
+  counted. Removing the VieNeu build in use switches to the other build first and says nothing is lost; the last way
+  to read says nothing can read until a download. **Hủy** is focused and Escape cancels; **Xóa** is the danger button.
+  After a removal the voice in use falls back to another local voice of the language, then of the other language, and
+  never to a paid one; with none, Read is disabled and every row offers a download.
+- **Featured voices**: a library that arrives adds its featured pair to the quick picker once (VoxCPM2 Bảo Lâm and Thu
+  Hà, VieNeu Đức Trí and Ngọc Linh, Kokoro Heart and Michael).
+- The settings panel's empty language tab shows the library rows for that language only: the English tab has no
+  VoxCPM2 group and no empty heading while its voices declare Vietnamese only.
 - **Language first, then voice**: the voice panel asks which language you read in, then shows that language's voices.
   No voice is blocked for the text's language - when the open text is in the other language the app shows one sentence
   and one button suggesting a fitting voice.
@@ -56,7 +68,8 @@ relations:
 | Screen | States | Entry | Exit / next |
 |---|---|---|---|
 | First run: Choose how to read | nothing installed · downloading (progress + Cancel) · ready | launch while nothing can read | Start reading → Read home (always enabled) |
-| Voices & models | per language: not downloaded · downloading · ready · removable build · low-memory hint | home screen button; gear in control bar | close back |
+| Voices & models | library rows: not downloaded · downloading · partial · ready · in use · unsupported Mac / no runtime · removing; low-memory hint; every button disabled while busy | home screen button; gear in control bar | close back |
+| Remove dialog | one library: frees · voices lost · voices in use · other build takes over · last way to read | Xóa on a ready or partial row | Hủy (default) / Xóa |
 | Voices & models → Translation | checking · can translate / cannot translate yet; Apple Translation always: packs present · packs missing (where to get them) · needs macOS 26; Ollama / LM Studio only when chosen or open: N models · open with none · not open (no port numbers on screen) | below the languages, above API voices | the summary button opens Translation settings |
 | Voice list | filtered · previewing · preview blocked while reading · starred | Voice settings → voice row; Change voice | pick a voice (list closes) |
 | API voices / keys | no key · verifying · saved · refused (reason + what to do) · offline | Voices & models → API voices → Add key | close back |
@@ -92,6 +105,7 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+- 2026-11-14: RE-VOICE-019/020/021/022 - one voice library list with the total, a confirm dialog before every Remove, featured voices on the quick picker, a voice fallback after a removal.
 - 2026-11-14: RE-VOICE-017 - a VoxCPM2 row in Voices & models (Download / Remove; the runtime stays).
 - 2026-10-20: RE-PLAY-031 - Translation group leads with "ReadEase translator · 1.1 GB" (Download / In use / Remove, progress in the shared download bar); the summary says "Automatic · using ReadEase/Apple Translation".
 - 2026-10-20: Translation group: no port numbers; Ollama/LM Studio listed only when chosen or open.

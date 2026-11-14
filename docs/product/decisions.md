@@ -12,6 +12,16 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · One voice library, and Remove always asks (lane Ub)
+- **Context**: Voices & models had a block per language with a row per model; the owner asked why one cannot see every
+  voice library and its size in one place, and what happens to voices in use when a library is removed.
+- **Decision (AI defaults except the quick-picker pairs, which the owner chose)**: one list of four rows with the total
+  in its heading; every Remove opens a confirm that names the voices in use; the VieNeu build in use is removed only
+  after the other, whole build has taken over; after a removal the voice falls back to a local voice, never a paid one;
+  a library's featured pair joins the quick picker once when it arrives.
+- **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/voiceShortlist.test.ts`; REQ RE-VOICE-019 to RE-VOICE-022.
+- **Reversal**: a new entry here; the pairs are one table (`FEATURED` in `app/src/ui/voiceShortlist.ts`).
+
 ## 2026-11-14 · VoxCPM2 number readings for phones, amounts, ranges and speller failure (lane D2)
 - **Decision (AI defaults, not owner-confirmed)**: a speller failure is logged on stderr and every digit read digit by digit, never sent raw; a phone number is 2-4-digit groups led by "0" with 9-11 digits in all; spaced thousands need two or more groups of three and no "+" in front ("2 500" stays two numbers); a hyphen or en dash between numbers or clocks is "đến"/"to", except after a letter ("Q1-2025") or in a falling pair ("2-1"), which keep it; an English ISO date reads "November fourteenth twenty twenty-six". Evidence: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Reversal: a new entry here.
 
