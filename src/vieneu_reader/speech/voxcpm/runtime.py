@@ -365,6 +365,7 @@ def _check_version(executable: Path, cancel_point: Callable[[], None] = lambda: 
     except OSError as error:
         raise VoxcpmModelError(START_MESSAGE) from error
     deadline = time.monotonic() + VERSION_TIMEOUT_SECONDS
+    group_stopped = False
     try:
         while True:
             cancel_point()
@@ -375,12 +376,13 @@ def _check_version(executable: Path, cancel_point: Callable[[], None] = lambda: 
                 output, _ = process.communicate(timeout=min(_VERSION_POLL_SECONDS, left))
                 break
             except subprocess.TimeoutExpired:
-                if process.poll() is not None:
+                if not group_stopped and process.poll() is not None:
                     # It exited but a child still holds its output open: stop
-                    # the group, then read what was printed.
+                    # the group once. A child that left the group keeps the
+                    # output, so the wait goes on under the same timeout and
+                    # cancel point; the output is read when it closes.
                     _kill_group(process)
-                    output, _ = process.communicate()
-                    break
+                    group_stopped = True
     finally:
         _kill_group(process)
         process.wait()

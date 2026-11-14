@@ -583,6 +583,35 @@ class InstallTests(RuntimeTestCase):
         self.assertTrue((self.root / TOP / "lib").is_symlink())
         self.assertEqual((self.root / TOP / "lib").read_bytes(), b"L" * 100)
 
+    def test_a_detached_child_holding_the_output_cannot_stretch_the_version_check(self):
+        # The child leaves the runtime's group (a new session), so the group kill
+        # cannot reach it: the check still ends at its own timeout and keeps
+        # looking for a cancel while it waits.
+        pids = self.work / "detached"
+        # The runtime exits only after the child is in its own session.
+        sleeper = (f"{sys.executable} -c 'import os, time; os.setsid(); "
+                   f"open(\"{pids}\", \"w\").write(str(os.getpid())); time.sleep(8)'")
+        script = (f"#!/bin/sh\n{sleeper} &\nwhile [ ! -s {pids} ]; do sleep 0.02; done\n"
+                  "echo 1\nexit 0\n").encode()
+        archive = self.make([directory(TOP), regular(f"{TOP}/{TOP}", script, 0o755)])
+
+        def reap():
+            if pids.exists():
+                try:
+                    os.kill(int(pids.read_text()), 9)
+                except (ProcessLookupError, ValueError):
+                    pass
+        self.addCleanup(reap)
+
+        looks = []
+        began = time.monotonic()
+        with mock.patch.object(runtime, "VERSION_TIMEOUT_SECONDS", 1.0), \
+                self.assertRaises(voxcpm_model.VoxcpmModelError):
+            self.install(archive, lambda fraction: looks.append(time.monotonic()))
+        self.assertLess(time.monotonic() - began, 3.0)
+        self.assert_nothing_installed()
+        self.assertGreater(len([at for at in looks if at - began > 0.5]), 3)
+
     def test_N1_a_runtime_that_leaves_a_child_holding_its_output_is_judged_within_seconds(self):
         pids = self.work / "child"
         script = f"#!/bin/sh\nsleep 30 &\necho $! > {pids}\necho 1\nexit 0\n".encode()
