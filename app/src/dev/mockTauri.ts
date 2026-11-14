@@ -660,8 +660,8 @@ const ENGLISH_VOICES = [
 /* Two of the VoxCPM2 voices, listed only while `MODEL.voxcpm` is ready -
  * as the engine lists them - so Remove takes them out of the list here too. */
 const VOXCPM_VOICES = [
-  { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi", "en"], gender: "male", engine: "voxcpm" },
-  { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi", "en"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi"], gender: "female", engine: "voxcpm" },
 ];
 
 /* A reading that actually runs.
@@ -867,7 +867,7 @@ const MODEL: {
   memory_bytes: number;
   english: { ready: boolean; installed: number; download_bytes: number };
   translator: { ready: boolean; installed: number; download_bytes: number; path: string | null };
-  voxcpm: { ready: boolean; supported: boolean; runtime: boolean; installed: number; download_bytes: number };
+  voxcpm: { ready: boolean; supported: boolean; runtime: boolean; weights_ready: boolean; voices: number; installed: number; download_bytes: number };
 } = {
   ready: true,
   precision: "fp32",
@@ -883,11 +883,11 @@ const MODEL: {
   // The VoxCPM2 voices, not downloaded on a Mac that has their runtime.
   // `?voxcpm=1` starts with them here; `?voxcpm=unsupported` and
   // `?voxcpm=no_runtime` show the two rows with no button.
-  voxcpm: { ready: false, supported: true, runtime: true, installed: 0, download_bytes: 3_225_461_623 },
+  voxcpm: { ready: false, supported: true, runtime: true, weights_ready: false, voices: 14, installed: 0, download_bytes: 3_225_461_623 },
 };
 {
   const voxcpm = new URLSearchParams(window.location.search).get("voxcpm");
-  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, installed: 3_225_463_910 };
+  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: 3_225_463_910 };
   if (voxcpm === "unsupported") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false };
   if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false };
 }
@@ -1152,7 +1152,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
       }
       if (params.engine === "voxcpm") {
         const was = MODEL.voxcpm.installed > 0;
-        MODEL.voxcpm = { ...MODEL.voxcpm, ready: false, installed: 0 };
+        MODEL.voxcpm = { ...MODEL.voxcpm, ready: false, weights_ready: false, installed: 0 };
         if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
         return { removed: was };
       }
@@ -1609,7 +1609,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     if (!DOWNLOAD_HOLD) downloadTimers.push(setTimeout(() => {
       downloadTimers = [];
       if (voxcpm) {
-        MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, installed: 3_225_463_910 };
+        MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: 3_225_463_910 };
       } else if (translator) {
         MODEL.translator = { ...MODEL.translator, ready: true, installed: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
       } else if (english) {

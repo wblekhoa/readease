@@ -10,7 +10,7 @@
  * Pure, so the rules have tests without a shell.
  */
 import { isPaidVoice } from "./readingCost.ts";
-import { canSpeak, vouchedFor, type Voice } from "./voiceShortlist.ts";
+import { canSpeak, engineOf, vouchedFor, type Voice } from "./voiceShortlist.ts";
 
 export type Language = "vi" | "en";
 
@@ -42,27 +42,38 @@ export type VoxcpmStatus = {
   supported: boolean;
   /** The runtime is on this Mac (it has no download yet). */
   runtime: boolean;
+  /** The runtime has a download here. Absent means false (an older engine). */
+  runtime_download?: boolean;
+  /** The weights are whole on disk, whether or not the runtime is there. */
+  weights_ready?: boolean;
+  /** How many voices the library brings (the catalogue size). */
+  voices?: number;
   installed: number;
   download_bytes: number;
 };
 
+/** Less than this on disk is a stray file, not a download. */
+export const ON_DISK_BYTES = 1_000_000;
+
 /** What the VoxCPM2 row says and offers. Only a Mac that can run the voices
- * AND has the runtime gets a Download button; any weights on disk can
- * always be removed, whatever else is missing. */
+ * AND has (or can fetch) the runtime gets a Download button; anything on
+ * disk can always be removed, whatever else is missing. */
 export type VoxcpmRow = {
   state: "ready" | "partial" | "missing" | "unsupported" | "no_runtime";
   download: boolean;
   remove: boolean;
 };
 
+/** The six checks, in order: ready; this Mac cannot run it; no runtime and
+ * none to fetch; whole weights; some weights; nothing. */
 export function voxcpmRow(voxcpm: VoxcpmStatus): VoxcpmRow {
-  const onDisk = voxcpm.installed > 0;
-  if (voxcpm.ready) return { state: "ready", download: false, remove: true };
-  const canFetch = voxcpm.supported && voxcpm.runtime;
-  if (onDisk) return { state: "partial", download: canFetch, remove: true };
-  if (!voxcpm.supported) return { state: "unsupported", download: false, remove: false };
-  if (!voxcpm.runtime) return { state: "no_runtime", download: false, remove: false };
-  return { state: "missing", download: true, remove: false };
+  const remove = voxcpm.installed >= ON_DISK_BYTES;
+  if (voxcpm.ready) return { state: "ready", download: false, remove };
+  if (!voxcpm.supported) return { state: "unsupported", download: false, remove };
+  if (!voxcpm.runtime && !voxcpm.runtime_download) return { state: "no_runtime", download: false, remove };
+  if (voxcpm.weights_ready) return { state: "ready", download: false, remove };
+  if (remove) return { state: "partial", download: true, remove };
+  return { state: "missing", download: true, remove };
 }
 
 /** The voices that fit a language: its own model's, and every paid voice
@@ -145,9 +156,11 @@ export function readable(
   voices: readonly Voice[],
   keysSet: Record<string, boolean>,
 ): Readable {
-  const local = language === "vi"
-    ? Boolean(status?.ready)
-    : Boolean(status?.english?.ready);
+  // VoxCPM2 counts by what its voices declare: they are listed only while it
+  // is ready, and each names the languages it reads (RE-VOICE-016).
+  const modelReady = language === "vi" ? Boolean(status?.ready) : Boolean(status?.english?.ready);
+  const local = modelReady
+    || voices.some((voice) => engineOf(voice) === "voxcpm" && canSpeak(voice, language));
   const api = voicesFor(voices, language).filter((voice) => isPaidVoice(voice.id)).length;
   return { local, api, keyed: Object.values(keysSet).some(Boolean) };
 }
@@ -164,7 +177,7 @@ export function firstRunNeeded(
   status: ModelStatus | null,
   keysSet: Record<string, boolean>,
 ): boolean {
-  if (status?.ready || status?.english?.ready) return false;
+  if (status?.ready || status?.english?.ready || status?.voxcpm?.ready) return false;
   return !Object.values(keysSet).some(Boolean);
 }
 

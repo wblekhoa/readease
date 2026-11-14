@@ -115,13 +115,65 @@ test("the hint: a voice on text it was not made for, and what to do about it", (
   assert.equal(languageHint(null, ADAM, [HEART]), null);
 });
 
-test("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime", () => {
-  const base = { ready: false, supported: true, runtime: true, installed: 0, download_bytes: 3_225_461_623 };
-  assert.deepEqual(voxcpmRow({ ...base, ready: true, installed: 3_225_463_910 }), { state: "ready", download: false, remove: true });
-  assert.deepEqual(voxcpmRow(base), { state: "missing", download: true, remove: false });
-  assert.deepEqual(voxcpmRow({ ...base, supported: false }), { state: "unsupported", download: false, remove: false });
-  assert.deepEqual(voxcpmRow({ ...base, runtime: false }), { state: "no_runtime", download: false, remove: false });
-  // Files on disk can always go, even where they could not be fetched again.
-  assert.deepEqual(voxcpmRow({ ...base, installed: 900 }), { state: "partial", download: true, remove: true });
-  assert.deepEqual(voxcpmRow({ ...base, runtime: false, installed: 900 }), { state: "partial", download: false, remove: true });
+const BOX = (extra: object = {}) => ({
+  ready: false, supported: true, runtime: true, installed: 0, download_bytes: 3_225_461_623, ...extra,
+});
+
+// RE-VOICE-017: the six checks, in order, one test per state.
+test("VoxCPM2 row 1: ready is ready, whatever else is missing", () => {
+  assert.deepEqual(voxcpmRow(BOX({ ready: true, installed: 3_225_463_910 })), { state: "ready", download: false, remove: true });
+  assert.deepEqual(voxcpmRow(BOX({ ready: true, supported: false, runtime: false, installed: 3_225_463_910 })), { state: "ready", download: false, remove: true });
+});
+
+test("VoxCPM2 row 2: a Mac that cannot run it gets the reason, and Remove only for what is on disk", () => {
+  assert.deepEqual(voxcpmRow(BOX({ supported: false })), { state: "unsupported", download: false, remove: false });
+  assert.deepEqual(voxcpmRow(BOX({ supported: false, installed: 3_000_000_000 })), { state: "unsupported", download: false, remove: true });
+});
+
+test("VoxCPM2 row 3: no runtime and no way to fetch one", () => {
+  assert.deepEqual(voxcpmRow(BOX({ runtime: false })), { state: "no_runtime", download: false, remove: false });
+  assert.deepEqual(voxcpmRow(BOX({ runtime: false, installed: 3_000_000_000 })), { state: "no_runtime", download: false, remove: true });
+  // A runtime the download can bring is not a missing one.
+  assert.deepEqual(voxcpmRow(BOX({ runtime: false, runtime_download: true })), { state: "missing", download: true, remove: false });
+});
+
+test("VoxCPM2 row 4: whole weights read as ready even without the runtime up yet", () => {
+  assert.deepEqual(
+    voxcpmRow(BOX({ runtime: false, runtime_download: true, weights_ready: true, installed: 3_225_463_910 })),
+    { state: "ready", download: false, remove: true },
+  );
+});
+
+test("VoxCPM2 row 5: part of the weights is a partial download that can resume", () => {
+  assert.deepEqual(voxcpmRow(BOX({ installed: 1_400_000_000 })), { state: "partial", download: true, remove: true });
+});
+
+test("VoxCPM2 row 6: under a megabyte is not on disk at all", () => {
+  assert.deepEqual(voxcpmRow(BOX()), { state: "missing", download: true, remove: false });
+  assert.deepEqual(voxcpmRow(BOX({ installed: 900 })), { state: "missing", download: true, remove: false });
+  assert.deepEqual(voxcpmRow(BOX({ installed: 999_999 })), { state: "missing", download: true, remove: false });
+  assert.deepEqual(voxcpmRow(BOX({ installed: 1_000_000 })), { state: "partial", download: true, remove: true });
+});
+
+const BAO: Voice = { id: "voxcpm:bao-lam", label: "Bảo Lâm", languages: ["vi"], engine: "voxcpm" };
+const EN_BOX: Voice = { id: "voxcpm:test-en", label: "Test", languages: ["en"], engine: "voxcpm" };
+const NOTHING: ModelStatus = { ready: false, precision: null, installed: {} };
+const VOX_READY: ModelStatus = { ...NOTHING, voxcpm: { ready: true, supported: true, runtime: true, installed: 3_225_463_910, download_bytes: 1 } };
+
+// RE-VOICE-001
+test("VoxCPM2 counts as a local reader by each voice's own languages", () => {
+  assert.deepEqual(readable("vi", VOX_READY, [BAO], {}), { local: true, api: 0, keyed: false });
+  // Vietnamese-only voices do not make English readable.
+  assert.deepEqual(readable("en", VOX_READY, [BAO], {}), { local: false, api: 0, keyed: false });
+  // A voice declared English does.
+  assert.equal(readable("en", VOX_READY, [BAO, EN_BOX], {}).local, true);
+  // Not listed (not ready) means no voices, so nothing to count.
+  assert.equal(readable("vi", NOTHING, [], {}).local, false);
+  assert.equal(anythingReadable(VOX_READY, [BAO], {}), true);
+});
+
+// RE-VOICE-001
+test("the first-run screen is not due once VoxCPM2 is ready", () => {
+  assert.equal(firstRunNeeded(VOX_READY, {}), false);
+  assert.equal(firstRunNeeded({ ...NOTHING, voxcpm: { ...VOX_READY.voxcpm!, ready: false } }, {}), true);
 });

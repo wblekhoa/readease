@@ -60,7 +60,9 @@ export function sourcesLine(
     // not VoxCPM2's, which speak Vietnamese too (RE-VOICE-015).
     const engine = language === "vi" ? "vieneu" : "kokoro";
     const count = voicesFor(voices, language).filter((voice) => engineOf(voice) === engine).length;
-    parts.push(text(language === "vi" ? "hub.local_vi" : "hub.local_en", { count }));
+    // VoxCPM2 alone also makes the language readable, with no model of
+    // this line's to name; its voices are listed in their own rows.
+    if (count > 0) parts.push(text(language === "vi" ? "hub.local_vi" : "hub.local_en", { count }));
   }
   if (found.api > 0) parts.push(text("hub.api_voices", { count: found.api }));
   return parts.length ? parts.join(" · ") : text("hub.how_to_read");
