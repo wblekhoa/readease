@@ -9,8 +9,8 @@ stand-in runtime on real pipes that records what it was asked to say.
 
 from __future__ import annotations
 
+import io
 import json
-import re
 import subprocess
 import sys
 import tempfile
@@ -19,6 +19,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from vieneu_reader.domain.prosody import speakable_text
 from vieneu_reader.speech.cache import audio_cache_key
 from vieneu_reader.speech.contracts import SynthesisSettings
 from vieneu_reader.speech.voxcpm import engine as voxcpm
@@ -98,6 +99,46 @@ GLUED = (
     "mp3", "v2.0", "COVID-19", "H2O", "3D", "5GB", "1984-1990", "4K", "x2",
     "Q3", "B2B", "0", "00", "05", "050", "0123", "12345678", "1,000",
     "4th", "A4b", "12ab", "3.5th", "$ 5", "€2", "2026-11-14", "-5",
+    "h2o2", "A4b2", "x²", "100m²", "Chương ０４", "٤٥", "0912-345-678", "2-1",
+)
+
+# Phone numbers written in groups (finding 4): a run of digit groups whose
+# first group starts with "0" and that holds 9 to 11 digits in all is read
+# digit by digit, zero included, in either language.
+PHONES = (
+    ("vi", "Gọi 0912 345 678", "Gọi không chín một hai ba bốn năm sáu bảy tám"),
+    ("vi", "090 123 4567", "không chín không một hai ba bốn năm sáu bảy"),
+    ("vi", "Gọi 0912.345.678.", "Gọi không chín một hai ba bốn năm sáu bảy tám."),
+    ("en", "Call 0912 345 678", "Call zero nine one two three four five six seven eight"),
+    ("en", "090 123 4567", "zero nine zero one two three four five six seven"),
+    ("en", "Call 0912.345.678.", "Call zero nine one two three four five six seven eight."),
+)
+
+# Amounts written with thousands groups stay amounts.
+AMOUNTS = (
+    ("vi", "1 000 000 đồng", "một triệu đồng"),
+    ("vi", "1.000.000 đồng", "một triệu đồng"),
+    ("vi", "Giá 12 500 000 đồng", "Giá mười hai triệu năm trăm nghìn đồng"),
+    ("en", "1,000,000 people", "one million people"),
+    ("en", "1 000 000 people", "one million people"),
+    ("vi", "1 000 000 000 đồng", "một tỷ đồng"),
+    ("vi", "1 050 000 000 đồng", "một tỷ không trăm năm mươi triệu đồng"),
+    ("en", "3 000 000 000 people", "three billion people"),
+)
+
+# A hyphen or an en dash between two numbers or two clocks, and inside an
+# ISO date (finding 5). Each input is checked both as written and as
+# `speakable_text` hands it on, which is what really reaches the engine.
+RANGES = (
+    ("vi", "7:30-9:00", "bảy giờ ba mươi phút đến chín giờ không phút"),
+    ("vi", "10-12", "mười đến mười hai"),
+    ("vi", "2026-11-14", "ngày mười bốn tháng mười một năm hai nghìn không trăm hai mươi sáu"),
+    ("vi", "trang 10–12", "trang mười đến mười hai"),
+    ("en", "7:30-9:00", "seven thirty to nine o'clock"),
+    ("en", "10-12", "ten to twelve"),
+    ("en", "2026-11-14", "November fourteenth twenty twenty-six"),
+    ("en", "pages 10–12", "pages ten to twelve"),
+    ("en", "trang 10–12", "trang ten to twelve"),
 )
 
 
@@ -168,8 +209,40 @@ class NumbersReachTheRuntimeSpelledTests(unittest.TestCase):
             for written in GLUED + tuple(row[1] for row in TABLE + MORE):
                 with self.subTest(language=language, written=written):
                     said = self.runtime.say(written, language)
-                    self.assertIsNone(re.search(r"[0-9]", said), said)
+                    self.assertFalse(any(character.isdigit() for character in said), said)
                     self.assertNotIn("<", said)
+
+    def test_RE_VOICE_018_digits_glued_between_letters_are_spelled(self) -> None:
+        self.assertEqual(self.runtime.say("h2o2", "vi"), "h hai o hai")
+        self.assertEqual(self.runtime.say("A4b2", "vi"), "A bốn b hai")
+        self.assertEqual(self.runtime.say("h2o2", "en"), "h two o two")
+
+    def test_RE_VOICE_018_unicode_digits_are_read_as_numbers(self) -> None:
+        self.assertEqual(self.runtime.say("Chương ０４", "vi"), "Chương bốn")
+        self.assertEqual(self.runtime.say("Chương ٤", "vi"), "Chương bốn")
+        self.assertEqual(self.runtime.say("Chapter ０４", "en"), "Chapter four")
+
+    def test_RE_VOICE_018_grouped_phone_numbers_are_read_digit_by_digit(self) -> None:
+        for language, written, expected in PHONES:
+            with self.subTest(language=language, written=written):
+                self.assertEqual(self.runtime.say(written, language), expected)
+
+    def test_RE_VOICE_018_thousands_groups_stay_amounts(self) -> None:
+        for language, written, expected in AMOUNTS:
+            with self.subTest(language=language, written=written):
+                self.assertEqual(self.runtime.say(written, language), expected)
+
+    def test_RE_VOICE_018_a_dash_between_numbers_is_spoken(self) -> None:
+        for language, written, expected in RANGES:
+            for arriving in (written, speakable_text(written, language=language)):
+                with self.subTest(language=language, written=written, arriving=arriving):
+                    self.assertEqual(self.runtime.say(arriving, language), expected)
+        # A word before the dash, a minus sign, a falling pair (a score) and
+        # a code led by a letter are not ranges.
+        self.assertEqual(self.runtime.say("COVID-19", "vi"), "COVID-mười chín")
+        self.assertEqual(self.runtime.say("-5", "en"), "-five")
+        self.assertEqual(self.runtime.say("tỉ số 2-1", "vi"), "tỉ số hai-một")
+        self.assertEqual(self.runtime.say("Q1-2025", "en"), "Q one-twenty twenty-five")
 
     def test_RE_VOICE_018_glued_digits_keep_the_letters_as_written(self) -> None:
         self.assertEqual(self.runtime.say("COVID-19 và mp3", "vi"), "COVID-mười chín và mp ba")
@@ -206,9 +279,20 @@ class NumbersReachTheRuntimeSpelledTests(unittest.TestCase):
     def test_RE_VOICE_018_no_language_given_falls_back_to_vietnamese(self) -> None:
         self.assertEqual(self.runtime.say("Chương 04", None), "Chương bốn")
 
-    def test_RE_VOICE_018_a_speller_failure_still_reads_the_sentence_as_written(self) -> None:
-        with mock.patch.object(numbers, "spell_numbers", side_effect=RuntimeError("boom")):
-            self.assertEqual(self.runtime.say("Chương 04", "vi"), "Chương 04")
+    def test_RE_VOICE_018_a_speller_failure_is_logged_and_spells_digit_by_digit(self) -> None:
+        with mock.patch.object(numbers, "spell_numbers", side_effect=RuntimeError("boom")), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(self.runtime.say("Chương 04", "vi"), "Chương không bốn")
+            self.assertEqual(self.runtime.say("Chapter ０４, 2-1.", "en"), "Chapter zero four, two-one.")
+        self.assertIn("RuntimeError", log.getvalue())
+        self.assertNotIn("Chương", log.getvalue())
+
+    def test_RE_VOICE_018_without_sea_g2p_digits_are_still_spelled(self) -> None:
+        with mock.patch.dict(sys.modules, {"sea_g2p": None}), \
+                mock.patch.object(numbers, "_normaliser", None), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(self.runtime.say("Chương 04", "vi"), "Chương không bốn")
+        self.assertRegex(log.getvalue(), r"ImportError|ModuleNotFoundError")
 
 
 class SpokenTextTests(unittest.TestCase):

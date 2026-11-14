@@ -10,7 +10,18 @@ does the same job for VoxCPM2, and only that job (RE-VOICE-018):
   or thousands separator, "%", a date's or a clock's separator, a currency
   sign, a unit glued to the number in Vietnamese); every other character of
   the sentence, its case and punctuation included, is kept as written;
-* text with no ASCII digit comes back as the very same string.
+* text with no digit comes back as the very same string.
+
+Before the spans are read, four forms are rewritten whole: other scripts'
+digits ("０４") become ASCII; a phone number written in groups ("0912 345
+678") is read digit by digit; thousands written in spaced groups ("1 000
+000") take the language's separator; and a hyphen or en dash inside an ISO
+date or between two numbers or clocks is spoken ("10-12" is "mười đến mười
+hai", "ten to twelve"). After them, any digit still left - glued between
+letters ("h2o2") or a superscript - is spelled digit by digit, so no digit
+of any script reaches the runtime. `spell_digits` is that last step alone,
+with no third-party import: the engine falls back on it when the speller
+fails.
 
 Vietnamese spans are read by sea_g2p, one span at a time with the word in
 front of it (so "ngày", "thứ", "lúc" pick the reading), never a whole
@@ -23,6 +34,7 @@ date, never "a trên b"), and the dollar sign (it answers with markup).
 from __future__ import annotations
 
 import re
+import unicodedata
 from threading import Lock
 from typing import Any
 
@@ -36,6 +48,35 @@ _EN_DIGITS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "ei
 _DIGIT_RUN = 8
 
 _DIGIT = re.compile(r"[0-9]")
+
+# Where a whole-form rewrite may start and end: not inside a longer number
+# ("1.2", "3,4", "5:6", "7/8", "9-0" continue one).
+_STARTS = r"(?<![0-9])(?<![0-9][.,:/-])"
+_ENDS = r"(?![0-9]|[.,:/-][0-9])"
+# A phone number written in groups: digit groups joined by one space, dot or
+# hyphen, the first starting with "0"; it is one only with 9 to 11 digits in
+# all ("0912 345 678", "090 123 4567", "0912.345.678").
+# Neither it nor an amount starts inside a spaced run ("1 000 000 000").
+_PHONE = re.compile(_STARTS + r"(?<![0-9] )0[0-9]{1,3}(?:[ .-][0-9]{2,4})+" + _ENDS)
+_PHONE_DIGITS = range(9, 12)
+# Thousands written in spaced groups ("1 000 000", "12 500 000"): at least two
+# groups of three after the first, so "2 500" stays two numbers; never after
+# "+" (a country code, "+84 912 345 678").
+_SPACED_THOUSANDS = re.compile(_STARTS + r"(?<![0-9] )(?<!\+)[1-9][0-9]{0,2}(?:[ \u00a0\u202f][0-9]{3}){2,}" + _ENDS)
+_ISO_DATE = re.compile(_STARTS + r"([0-9]{4})-([0-9]{2})-([0-9]{2})" + _ENDS)
+_EN_MONTH_NAMES = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+# Two numbers or clocks joined by a hyphen, or by an en dash with or without
+# a space around it ("10-12", "7:30-9:00", "8h-17h", "10 – 12"); not after a
+# letter, where it is a code ("Q1-2025", "A4-5").
+_SIDE = r"[0-9]{1,2}(?::[0-9]{2}|h(?:[0-9]{2})?(?![^\W\d_]))|[0-9]{1,4}"
+_RANGE = re.compile(
+    _STARTS + r"(?<![^\W\d_])(?P<left>" + _SIDE + r")(?P<dash>-| ?– ?)(?P<right>" + _SIDE + r")" + _ENDS
+)
+# "7 30" - an English clock as `speakable_text` writes it - ends here.
+_EN_CLOCK_BEFORE = re.compile(r"(?<![0-9])[0-9]{1,2} $")
 
 # One Vietnamese span: an optional dollar sign; digits with the separators
 # Vietnamese writes inside a number, a date or a clock ("3,5", "1.000.000",
@@ -70,18 +111,101 @@ _normaliser_lock = Lock()
 
 
 def has_digit(text: str) -> bool:
-    return _DIGIT.search(text) is not None
+    """Whether `text` holds a digit of any script ("4", "４", "٤", "²")."""
+
+    return any(character.isdigit() for character in text)
 
 
 def spell_numbers(text: str, language: str) -> str:
     """`text` with each number span spelled out in `language` ("vi" or
     "en"); text without a digit is returned unchanged."""
 
-    if not _DIGIT.search(text):
+    if not has_digit(text):
         return text
-    if language == "en":
-        return _EN_SPAN.sub(lambda match: _glued(text, match, _english(match)), text)
-    return _VI_SPAN.sub(lambda match: _glued(text, match, _vietnamese(text, match)), text)
+    english = language == "en"
+    source = _ascii_digits(text)
+    source = _PHONE.sub(lambda match: _phone(source, match, language), source)
+    source = _SPACED_THOUSANDS.sub(
+        lambda match: re.sub(r"\s", "," if english else ".", match.group(0)), source
+    )
+    source = _ISO_DATE.sub(lambda match: _iso_date(match, english), source)
+    source = _RANGE.sub(lambda match: _range(source, match, english), source)
+    if english:
+        spoken = _EN_SPAN.sub(lambda match: _glued(source, match, _english(match)), source)
+    else:
+        spoken = _VI_SPAN.sub(lambda match: _glued(source, match, _vietnamese(source, match)), source)
+    return spell_digits(spoken, language)
+
+
+def spell_digits(text: str, language: str) -> str:
+    """Every digit of any script left in `text` read digit by digit in
+    `language` - the closing step of `spell_numbers`, and the engine's
+    fallback when it fails. Plain code, no third-party import."""
+
+    if not has_digit(text):
+        return text
+    names = _EN_DIGITS if language == "en" else _VI_DIGITS
+    pieces: list[str] = []
+    index = 0
+    while index < len(text):
+        if not text[index].isdigit():
+            pieces.append(text[index])
+            index += 1
+            continue
+        end = index
+        while end < len(text) and text[end].isdigit():
+            end += 1
+        words = " ".join(names[unicodedata.digit(character, 0)] for character in text[index:end])
+        if index and text[index - 1].isalpha():
+            words = " " + words
+        if end < len(text) and text[end].isalpha():
+            words = words + " "
+        pieces.append(words)
+        index = end
+    return "".join(pieces)
+
+
+def _ascii_digits(text: str) -> str:
+    """Decimal digits of other scripts ("０４", "٤") as ASCII ones; every
+    other character as written."""
+
+    if text.isascii():
+        return text
+    return "".join(
+        str(unicodedata.digit(character))
+        if not character.isascii() and character.isdecimal()
+        else character
+        for character in text
+    )
+
+
+def _phone(text: str, match: re.Match, language: str) -> str:
+    written = match.group(0)
+    if sum(character.isdigit() for character in written) not in _PHONE_DIGITS:
+        return written
+    return _glued(text, match, spell_digits(re.sub(r"[ .-]", "", written), language))
+
+
+def _iso_date(match: re.Match, english: bool) -> str:
+    years, month, day = match.group(1), int(match.group(2)), int(match.group(3))
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return match.group(0)
+    if english:
+        return f"{_EN_MONTH_NAMES[month - 1]} {ordinal(day)} {year(int(years))}"
+    return f"{match.group(3)}/{match.group(2)}/{years}"
+
+
+def _range(text: str, match: re.Match, english: bool) -> str:
+    """The dash between two numbers or clocks said as "to" / "đến"; a
+    falling pair of plain numbers (a score "2-1", "5-3") keeps it."""
+
+    left, right = match.group("left"), match.group("right")
+    clock = not (left.isdigit() and right.isdigit()) or (
+        english and len(left) == 2 and _EN_CLOCK_BEFORE.search(text, 0, match.start()) is not None
+    )
+    if not clock and int(left) > int(right):
+        return match.group(0)
+    return f"{left} {'to' if english else 'đến'} {right}"
 
 
 def _glued(text: str, match: re.Match, words: str) -> str:
@@ -210,11 +334,12 @@ def _english(match: re.Match) -> str:
 
 
 def _en_number(number: str) -> str:
-    if "," in number:
+    grouped = "," in number
+    if grouped:
         number = number.replace(",", "")
     if "." in number:
         return decimal(number)
-    if len(number) >= _DIGIT_RUN:
+    if len(number) >= _DIGIT_RUN and not grouped:  # "3,000,000,000" is an amount
         return _en_digits(number)
     if number.startswith("0") and len(number) > 1:
         if len(number) <= 3 and number[1] != "0":

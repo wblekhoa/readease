@@ -12,6 +12,9 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · VoxCPM2 number readings for phones, amounts, ranges and speller failure (lane D2)
+- **Decision (AI defaults, not owner-confirmed)**: a speller failure is logged on stderr and every digit read digit by digit, never sent raw; a phone number is 2-4-digit groups led by "0" with 9-11 digits in all; spaced thousands need two or more groups of three and no "+" in front ("2 500" stays two numbers); a hyphen or en dash between numbers or clocks is "đến"/"to", except after a letter ("Q1-2025") or in a falling pair ("2-1"), which keep it; an English ISO date reads "November fourteenth twenty twenty-six". Evidence: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Reversal: a new entry here.
+
 ## 2026-11-14 · VoxCPM2 numbers are spelled before its runtime, with sea_g2p declared
 - **Context**: the VoxCPM2 runtime has no text normaliser and no language parameter, and the reader hands it digits as
   written; the owner heard "04" read in Chinese. VieNeu spells numbers through sea_g2p (inside the vieneu package), Kokoro

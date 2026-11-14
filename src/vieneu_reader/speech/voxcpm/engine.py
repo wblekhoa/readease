@@ -17,6 +17,7 @@ import os
 import select
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -90,8 +91,9 @@ def spoken_text(text: str, language: str | None = None) -> str:
     """The text the runtime is sent for `text`: numbers spelled out in the
     sentence's own language, with `language` (the reading's) deciding when
     the sentence is too short to tell (RE-VOICE-018). Without a digit it is
-    the normalized text, unchanged; if the speller fails, the sentence is
-    still read as written."""
+    the normalized text, unchanged; if the speller fails, the failure is
+    logged and every digit is read digit by digit, so none reaches the
+    runtime."""
 
     normalized = normalize_paragraph(text)
     if not numbers.has_digit(normalized):
@@ -99,8 +101,10 @@ def spoken_text(text: str, language: str | None = None) -> str:
     sentence_language = language_of_text(normalized, language or DEFAULT_SPEECH_LANGUAGE)
     try:
         return numbers.spell_numbers(normalized, sentence_language)
-    except Exception:  # noqa: BLE001 - never fail a reading over the speller
-        return normalized
+    except Exception as error:  # noqa: BLE001 - never fail a reading over the speller
+        # Stderr is the engine's log; the type only, never the book's text.
+        print(f"VoxCPM2 number speller failed ({type(error).__name__}); digits read one by one", file=sys.stderr)
+        return numbers.spell_digits(normalized, sentence_language)
 
 
 def _spawn(argv: list[str]) -> Any:
