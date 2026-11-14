@@ -421,12 +421,38 @@ class RuntimeIdentityTests(EngineCase):
         (self.models / runtime.DIRECTORY / runtime.MARKER).write_text(
             '{"version": "%s", "sha256": "%s"}' % (runtime.RUNTIME_VERSION, HEX))
 
-    def test_A7_the_runtime_version_is_part_of_the_cache_identity(self):
-        self.assertTrue(self.engine.model_revision.endswith("+rt-" + runtime.RUNTIME_VERSION))
-        before = self.engine.model_revision
-        with mock.patch.object(runtime, "RUNTIME_VERSION", "2"):
-            self.assertNotEqual(self.engine.model_revision, before)
-            self.assertTrue(self.engine.model_revision.endswith("+rt-2"))
+    def test_B1_a_pinned_runtime_is_keyed_on_its_version_and_an_unpinned_one_on_none(self):
+        # The hand-installed runtime (no pin) must never share a key with the
+        # real runtime 1 that a pin will name: audio it speaks is not replayed.
+        unpinned = self.engine.model_revision
+        self.assertTrue(unpinned.endswith("+rt-none"), unpinned)
+        self.pinned("1")
+        self.mark_current()
+        pinned = self.engine.model_revision
+        self.assertTrue(pinned.endswith("+rt-" + runtime.RUNTIME_VERSION), pinned)
+        self.assertNotEqual(unpinned, pinned)
+        self.pinned("2")
+        self.assertTrue(self.engine.model_revision.endswith("+rt-2"))
+        self.assertNotEqual(self.engine.model_revision, pinned)
+
+    def test_B1_the_identity_does_not_change_when_the_runtime_starts(self):
+        # Read before the first start and after it, for the same runtime: one
+        # value, so the cache is neither split nor mixed by the start.
+        for reported in ("1", None):
+            with self.subTest(reported=reported):
+                engine = self.engine_on(versioned_server(reported), start_timeout=10)
+                before = engine.model_revision
+                self.assertTrue(engine.warm())
+                self.assertEqual(engine.model_revision, before)
+                self.assertTrue(before.endswith("+rt-none"))
+                engine._stop()
+        self.pinned("7")
+        self.mark_current()
+        engine = self.engine_on(versioned_server("7"), start_timeout=10)
+        before = engine.model_revision
+        self.assertTrue(engine.warm())
+        self.assertEqual(engine.model_revision, before)
+        self.assertTrue(before.endswith("+rt-7"))
 
     def test_A7_a_ready_line_with_another_version_is_refused(self):
         for pinned in (False, True):
@@ -496,7 +522,7 @@ class RuntimeDownloadTests(EngineCase):
         self.fetched: list[str] = []
         self.free = 100 << 30
 
-    def fetch(self, url, target, expected, progress):
+    def fetch(self, url, target, expected, progress, expected_bytes=None):
         self.fetched.append(url)
         self.model.events.append("runtime")
         target.write_bytes(self.archive.read_bytes())
@@ -568,7 +594,7 @@ class RuntimeDownloadTests(EngineCase):
         self.assertEqual(asked, [self.models])
 
     def test_A8_a_failed_runtime_never_starts_the_weights(self):
-        def broken(url, target, expected, progress):
+        def broken(url, target, expected, progress, expected_bytes=None):
             raise ConnectionError("offline")
 
         engine = voxcpm.VoxcpmSpeechEngine(
@@ -589,6 +615,42 @@ class RuntimeDownloadTests(EngineCase):
         self.assertTrue(engine.remove())
         self.assertFalse((self.models / runtime.DIRECTORY).exists())
         self.assertEqual(self.model.removed, 1)
+
+    def test_S1_installed_size_counts_the_runtime_when_the_weights_folder_is_missing(self):
+        # A cancel right after the runtime install leaves it with no weights
+        # folder at all: Remove must still be offered for those bytes.
+        engine = self.engine_for()
+        with mock.patch.object(self.model, "prepare_model", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                engine.prepare_model(lambda *_: None)
+        self.assertFalse(self.model.path.exists())
+        self.assertGreater(runtime.installed_size(self.models), 0)
+        self.assertEqual(engine.installed_size(), runtime.installed_size(self.models))
+
+    def test_S3_the_runtime_fetch_is_handed_the_pinned_size_as_its_cap(self):
+        caps: list[int | None] = []
+
+        def fetch(url, target, expected, progress, expected_bytes=None):
+            caps.append(expected_bytes)
+            self.fetch(url, target, expected, progress)
+
+        engine = voxcpm.VoxcpmSpeechEngine(
+            self.models, model=self.model, runtime_fetcher=fetch,
+            disk_usage=lambda path: types.SimpleNamespace(free=1 << 40))
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(caps, [runtime.BYTES])
+
+    def test_N7_the_runtime_phase_does_not_state_the_weights_size(self):
+        engine = self.engine_for()
+        self.model.remaining = 10 * runtime.BYTES
+        seen: list[tuple[float, str]] = []
+        engine.prepare_model(lambda fraction, message: seen.append((fraction, message)))
+        share = 1 / 11
+        during_runtime = [message for fraction, message in seen if fraction < share - 1e-9]
+        self.assertTrue(during_runtime)
+        for message in during_runtime:
+            self.assertNotIn("GB", message)
+            self.assertNotIn("3,2", message)
 
     def test_A8_remove_takes_a_runtime_even_when_the_weights_are_gone(self):
         engine = self.engine_for()

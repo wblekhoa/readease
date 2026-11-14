@@ -25,14 +25,15 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
   RE-PLAY-031.
 - **Reversal**: a new entry here.
 
-## 2026-11-14 · The VoxCPM2 runtime is downloaded as one pinned archive (engine side)
+## 2026-11-14 · The VoxCPM2 runtime is downloaded as one pinned archive
 - **Context**: the runtime (about 420 MB, 87 MB as `tar.xz`) was hand-installed only, so the voices could not ship; the
-  plan (readease-completion, phase 6) picks a separate prerelease tag on the public repo, signed and notarized.
+  owner picked a separate prerelease tag on the public repo, signed and notarized.
 - **Decision (owner forms 1 and 4)**: each app version pins exactly one runtime (version, SHA-256, sizes in
   `speech/voxcpm/runtime.py`); the engine fetches it with the weights as one job, unpacks it under the tar `data` filter
   with its own checks, runs `--version`, swaps it in and writes `ready.json` last. A hand-installed runtime has no marker
   and counts as absent once a pin exists. The ready line reports the version and the engine refuses another; the
-  version joins the audio cache identity. The runtime server sends replies on a private copy of fd 1 and joins every
+  cache identity ends `+rt-{version}` with a pin and `+rt-none` without one, so a hand-installed runtime's audio is never
+  replayed as the pinned runtime's. The runtime server sends replies on a private copy of fd 1 and joins every
   segment of a sentence. **Nothing is published or pinned yet**: the pin ships empty, so nothing is fetched and the
   hand-installed runtime keeps working until the owner signs, uploads and pins a build.
 - **Evidence**: `tests/speech/test_voxcpm_runtime.py`, `tests/native/test_voxcpm_server.py`; REQ RE-VOICE-023.

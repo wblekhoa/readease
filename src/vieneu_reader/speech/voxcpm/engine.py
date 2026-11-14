@@ -63,7 +63,11 @@ _LIMIT_BLOCK = SAMPLE_RATE // 200  # 5 ms
 _LIMIT_HOLD_BLOCKS = 3  # each dip held 15 ms on either side
 
 
-_DOWNLOADING = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"
+#: What `model_revision` says when no runtime is pinned (see `_runtime_identity`).
+_UNPINNED_IDENTITY = "none"
+#: The runtime phase of a job: the weights' size is not its size. This string
+#: is already in the shell's translation table (app/src/i18n.ts).
+_DOWNLOADING = "Đang chuẩn bị giọng đọc…"
 
 
 class VoxcpmSpeechError(RuntimeError):
@@ -173,7 +177,22 @@ class VoxcpmSpeechEngine:
     def model_revision(self) -> str:
         # The voices are part of the sound: the audio cache keys on this.
         # The runtime is part of the sound too: another build may speak another way.
-        return f"{MODEL_REVISION}+voxcpm-{voices_digest()}+rt-{runtime.RUNTIME_VERSION}"
+        return f"{MODEL_REVISION}+voxcpm-{voices_digest()}+rt-{self._runtime_identity()}"
+
+    @staticmethod
+    def _runtime_identity() -> str:
+        """The version the runtime that speaks reports in its ready line.
+
+        With a pin, `_running` refuses any runtime that reports another
+        version, or none, so the only one that ever speaks reports exactly
+        `RUNTIME_VERSION`: that is the identity, before the runtime has
+        started as much as after (read before the first start, the key must
+        not change when the runtime says ready, or one runtime would split
+        the cache in two). With no pin the runtime is a hand-installed one of
+        unknown build whatever it reports, so it gets a marker no version can
+        equal: its audio is never replayed as the pinned runtime's."""
+
+        return runtime.RUNTIME_VERSION if runtime.has_pin() else _UNPINNED_IDENTITY
 
     # ---- what is on this Mac ---------------------------------------------
 
@@ -224,7 +243,7 @@ class VoxcpmSpeechEngine:
         root = self._model.path
         try:
             if not root.is_dir() or root.is_symlink():
-                return 0
+                return total  # no weights yet (or a cancel right after the runtime): the runtime still counts
             for path in root.rglob("*"):
                 # A link is not ours to count, and a `.download-*` file is a
                 # cut-off download the next one sweeps away.

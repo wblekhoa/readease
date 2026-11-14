@@ -11,8 +11,11 @@ import hashlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -108,6 +111,7 @@ class RuntimeTestCase(unittest.TestCase):
         self.models.mkdir()
         self.root = self.models / runtime.DIRECTORY
         self.calls: list[tuple[str, str]] = []
+        self.caps: list[int | None] = []
 
     def pin(self, archive: Path, *, version: str = "1", sha256: str | None = None):
         """Pin `archive` for the rest of the test."""
@@ -117,7 +121,8 @@ class RuntimeTestCase(unittest.TestCase):
             mock.patch.object(runtime, "URL", URL),
             mock.patch.object(runtime, "SHA256", sha256 or hashlib.sha256(archive.read_bytes()).hexdigest()),
             mock.patch.object(runtime, "BYTES", archive.stat().st_size),
-            mock.patch.object(runtime, "UNPACKED_BYTES", unpacked_size(archive)),
+            # At least 1: an archive with no regular file is still a pin.
+            mock.patch.object(runtime, "UNPACKED_BYTES", max(unpacked_size(archive), 1)),
         ]
         for patch in patches:
             patch.start()
@@ -127,9 +132,12 @@ class RuntimeTestCase(unittest.TestCase):
         """The shared fetcher's contract, from a local file: checks the hash it
         is given, lands the file at `target`, reports the bytes."""
 
-        def fetch(url, target, expected, progress):
+        def fetch(url, target, expected, progress, expected_bytes=None):
             self.calls.append((url, expected))
+            self.caps.append(expected_bytes)
             data = archive.read_bytes()
+            if expected_bytes is not None and len(data) > expected_bytes:
+                raise EnglishModelError("too many bytes")
             if expected is not None and hashlib.sha256(data).hexdigest() != expected:
                 raise EnglishModelError("mismatch")
             Path(target).write_bytes(data)
@@ -375,7 +383,7 @@ class InstallTests(RuntimeTestCase):
         archive = self.make(runtime_entries())
         self.pin(archive)
 
-        def broken(url, target, expected, progress):
+        def broken(url, target, expected, progress, expected_bytes=None):
             Path(target).write_bytes(b"half")
             raise ConnectionError("offline")
 
@@ -437,6 +445,96 @@ class InstallTests(RuntimeTestCase):
             self.assert_refused([directory(TOP), regular(f"{TOP}/{TOP}", hang, 0o755)],
                                 message=voxcpm_model.START_MESSAGE)
 
+    # ---- findings of the review (S3, S4, N1, N2, N3) ----------------------
+
+    def test_S3_the_fetch_is_capped_at_the_pinned_archive_size(self):
+        archive = self.make(runtime_entries())
+        self.install(archive)
+        self.assertEqual(self.caps, [runtime.BYTES])
+        self.assertEqual(runtime.BYTES, archive.stat().st_size)
+
+    def test_S3_an_archive_bigger_than_the_pin_installs_nothing(self):
+        archive = self.make(runtime_entries())
+        self.pin(archive)
+        with mock.patch.object(runtime, "BYTES", archive.stat().st_size - 1), \
+                self.assertRaises(voxcpm_model.VoxcpmModelError):
+            runtime.install(self.models, lambda fraction: None, fetch=self.fetcher(archive))
+        self.assert_nothing_installed()
+
+    def test_N1_a_path_through_a_symlink_made_earlier_is_refused(self):
+        # `s -> .` then `s/t -> ..`: each link passes the lexical check, but the
+        # second one is written through the first and points out of the folder.
+        self.assert_refused([directory(TOP), link(f"{TOP}/s", "."), link(f"{TOP}/s/t", "..")])
+        self.assertFalse((self.root / "t").exists())
+
+    def test_N1_a_file_below_a_symlinked_folder_is_refused_even_when_it_stays_inside(self):
+        self.assert_refused([directory(TOP), directory(f"{TOP}/real"), link(f"{TOP}/alias", "real"),
+                             regular(f"{TOP}/alias/file")])
+
+    def test_N1_a_link_beside_a_link_is_still_fine(self):
+        archive = self.make(runtime_entries() + [link(f"{TOP}/_internal/libjaccl.dylib", "libmlx.real")])
+        self.install(archive)
+        self.assertTrue((self.root / TOP / "_internal" / "libjaccl.dylib").is_symlink())
+
+    def test_N2_a_python_older_than_the_data_filter_fixes_is_refused_before_any_fetch(self):
+        archive = self.make(runtime_entries())
+        self.pin(archive)
+        fetch = mock.Mock()
+        with mock.patch.object(runtime.sys, "version_info", (3, 13, 3, "final", 0)), \
+                self.assertRaises(voxcpm_model.VoxcpmModelError) as raised:
+            runtime.install(self.models, lambda fraction: None, fetch=fetch)
+        self.assertEqual(str(raised.exception), voxcpm_model.NO_RUNTIME_MESSAGE)
+        fetch.assert_not_called()
+        self.assertFalse(self.root.exists())
+
+    def test_N2_the_floor_is_a_data_filter_release_and_this_python_meets_it(self):
+        self.assertGreaterEqual(runtime.PYTHON_FLOOR, (3, 13, 4))
+        self.assertGreaterEqual(tuple(runtime.sys.version_info[:3]), runtime.PYTHON_FLOOR)
+
+    def test_N3_a_failed_move_back_keeps_the_old_folder(self):
+        self.side_load()
+        archive = self.make(runtime_entries())
+        real = os.rename
+
+        def rename(source, target, *args, **kwargs):
+            # The new runtime cannot go in, and the old one cannot come back.
+            if Path(source).parent.name.startswith(".staging-") and Path(target) == self.root / TOP:
+                raise OSError("cannot rename in")
+            if Path(source).name.startswith(".staging-old-"):
+                raise OSError("cannot rename back")
+            return real(source, target, *args, **kwargs)
+
+        with mock.patch.object(runtime.os, "rename", side_effect=rename), \
+                self.assertRaises(voxcpm_model.VoxcpmModelError):
+            self.install(archive)
+
+        kept = [path for path in self.root.iterdir() if path.name.startswith(".staging-old-")]
+        self.assertEqual(len(kept), 1)
+        self.assertTrue((kept[0] / runtime.EXECUTABLE.name).is_file())
+        self.assertTrue((kept[0] / "old.txt").is_file())
+
+    def test_S4_the_version_check_allows_a_slow_first_launch(self):
+        # Measured at 30.9 s on an M4 Max; the engine's own start allows 180 s.
+        self.assertEqual(runtime.VERSION_TIMEOUT_SECONDS, 180.0)
+
+    def test_S4_a_cancel_while_the_version_check_waits_stops_it_at_once(self):
+        pids = self.work / "pid"
+        hang = f"#!/bin/sh\necho $$ > {pids}\nexec sleep 30\n".encode()
+        archive = self.make([directory(TOP), regular(f"{TOP}/{TOP}", hang, 0o755)])
+
+        def progress(fraction: float) -> None:
+            if pids.exists():  # the runtime is up and silent: the check is waiting
+                raise Cancelled()
+
+        began = time.monotonic()
+        with self.assertRaises(Cancelled):
+            self.install(archive, progress)
+        self.assertLess(time.monotonic() - began, 2.0)
+        self.assert_nothing_installed()
+        pid = int(pids.read_text())
+        with self.assertRaises(ProcessLookupError):  # reaped, not left sleeping
+            os.kill(pid, 0)
+
 
 class KeepingTests(RuntimeTestCase):
     def test_staging_folders_and_cut_off_downloads_are_swept_and_the_runtime_is_not(self):
@@ -487,6 +585,109 @@ class KeepingTests(RuntimeTestCase):
         with self.assertRaises(ValueError):
             runtime.remove(self.models)
         self.assertTrue((elsewhere / "keep").is_file())
+
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "build-voxcpm-runtime.sh"
+
+
+def run_script(code: str, **environment) -> subprocess.CompletedProcess:
+    """Run `code` in bash after sourcing the build script. Sourcing defines its
+    functions and runs nothing: no build, no package, no verify."""
+
+    return subprocess.run(
+        ["bash", "-c", f'source "{SCRIPT}"\n{code}'],
+        capture_output=True, text=True, timeout=60,
+        env={"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": os.environ.get("HOME", "/"), **environment},
+    )
+
+
+@unittest.skipUnless(sys.platform == "darwin", "the build script is for macOS (bsdtar)")
+class BuildScriptTests(RuntimeTestCase):
+    def package_flags(self) -> list[str]:
+        done = run_script('printf "%s\\n" "${TAR_PACKAGE_FLAGS[@]}"')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.split()
+
+    def test_B2_the_package_step_writes_fixed_owners_and_no_mac_metadata(self):
+        flags = self.package_flags()
+        folder = self.work / "build"
+        (folder / TOP).mkdir(parents=True)
+        target = folder / TOP / "file.txt"
+        target.write_text("x")
+        # Things the builder's Mac would otherwise leak into the headers.
+        subprocess.run(["xattr", "-w", "com.example.note", "secret", str(target)], check=False)
+        subprocess.run(["chmod", "+a", "everyone allow read", str(target)], check=False)
+        subprocess.run(["chflags", "nodump", str(target)], check=False)
+        archive = self.work / "throwaway.tar.xz"
+        done = subprocess.run(["tar", *flags, "-C", str(folder), "-cJf", str(archive), TOP],
+                              capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "COPYFILE_DISABLE": "1"})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with tarfile.open(archive) as tar:
+            members = tar.getmembers()
+            self.assertEqual(sorted(member.name for member in members), [TOP, f"{TOP}/file.txt"])
+            for member in members:
+                self.assertEqual((member.uid, member.gid, member.uname, member.gname), (0, 0, "root", "wheel"), member.name)
+                leaked = [key for key in member.pax_headers
+                          if key.startswith(("LIBARCHIVE.", "SCHILY.", "APPLE.")) or "xattr" in key or "acl" in key or "fflags" in key]
+                self.assertEqual(leaked, [], member.name)
+
+    def test_B2_the_package_step_really_uses_those_flags(self):
+        text = SCRIPT.read_text()
+        package = text[text.index("package() {"):text.index("# Check the archive as the engine")]
+        self.assertIn('tar "${TAR_PACKAGE_FLAGS[@]}"', package)
+
+    def archive(self, entries) -> Path:
+        return archive_of(self.work / f"a{len(list(self.work.iterdir()))}.tar.xz", entries)
+
+    def test_S2_a_bad_entry_is_found_even_when_it_comes_first_in_a_long_listing(self):
+        # `tar -t | grep -q` under pipefail reads a match as a failure (SIGPIPE).
+        filler = [regular(f"{TOP}/{'d' * 80}/{number}") for number in range(4000)]
+        for bad in ("stray.txt", f"{TOP}/../escape"):
+            with self.subTest(bad=bad):
+                archive = self.archive([regular(bad)] + [directory(TOP)] + filler)
+                done = run_script(f'check_names "{archive}"')
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("verify:", done.stderr)
+
+    def test_S2_a_clean_archive_passes_the_name_check(self):
+        done = run_script(f'check_names "{self.archive(runtime_entries())}"')
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_S2_the_archive_is_listed_once_to_a_file(self):
+        text = SCRIPT.read_text()
+        verifying = text[text.index("check_names() {"):text.index("check_unpack() {")]
+        self.assertEqual(verifying.count("tar -t"), 1)
+        self.assertNotIn("| grep -q", text)
+
+    def test_S5_the_verify_unpack_is_the_engines_own_and_refuses_what_it_refuses(self):
+        for name, entries in {
+            "hard link": [directory(TOP), regular(f"{TOP}/a"), link(f"{TOP}/b", f"{TOP}/a", tarfile.LNKTYPE)],
+            "device": [directory(TOP), device(f"{TOP}/null")],
+            "apple double": [directory(TOP), regular(f"{TOP}/._libmlx.dylib")],
+            "link out": [directory(TOP), link(f"{TOP}/evil", "../../x")],
+            "through a link": [directory(TOP), directory(f"{TOP}/real"), link(f"{TOP}/alias", "real"),
+                               regular(f"{TOP}/alias/file")],
+        }.items():
+            with self.subTest(name):
+                destination = self.work / f"out-{name.replace(' ', '-')}"
+                destination.mkdir()
+                done = run_script(f'check_unpack "{self.archive(entries)}" "{destination}"',
+                                  READEASE_PYTHON=sys.executable)
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("verify:", done.stderr)
+
+    def test_S5_a_good_archive_unpacks_with_its_link_and_executable_bit(self):
+        destination = self.work / "out"
+        destination.mkdir()
+        done = run_script(f'check_unpack "{self.archive(runtime_entries())}" "{destination}"',
+                          READEASE_PYTHON=sys.executable)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((destination / TOP / "_internal" / "libmlx.dylib").is_symlink())
+        self.assertTrue(os.access(destination / TOP / TOP, os.X_OK))
+
+    def test_the_script_is_valid_bash(self):
+        done = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 if __name__ == "__main__":

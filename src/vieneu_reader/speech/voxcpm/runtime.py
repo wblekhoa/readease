@@ -25,15 +25,18 @@ import posixpath
 import re
 import secrets
 import shutil
+import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from vieneu_reader.speech.kokoro import EnglishModelError, _fetch
 from vieneu_reader.speech.voxcpm.model import (
-    DISK_MESSAGE, FAILED_MESSAGE, MISMATCH_MESSAGE, START_MESSAGE, VoxcpmModelError,
+    DISK_MESSAGE, FAILED_MESSAGE, MISMATCH_MESSAGE, NO_RUNTIME_MESSAGE, START_MESSAGE, VoxcpmModelError,
 )
 
 # ---- the pin: nothing published yet -----------------------------------------
@@ -74,8 +77,14 @@ UNPACK_MARGIN = 64 << 20
 #: The real runtime holds a few thousand entries.
 MAX_MEMBERS = 100_000
 #: The first launch of a freshly unpacked build can be slow (macOS scans it
-#: once); `--version` loads no model.
-VERSION_TIMEOUT_SECONDS = 60.0
+#: once; measured 30.9 s on an M4 Max); `--version` loads no model. The same
+#: allowance as the engine's own start.
+VERSION_TIMEOUT_SECONDS = 180.0
+#: How often the `--version` wait looks for a cancel.
+_VERSION_POLL_SECONDS = 0.1
+#: The tar `data` filter was fixed for link and path escapes in 3.13.4 [from
+#: training - may be stale]; an older Python must not unpack a download.
+PYTHON_FLOOR = (3, 13, 4)
 
 
 def has_pin() -> bool:
@@ -191,6 +200,8 @@ def install(
 
     if not has_pin():
         raise VoxcpmModelError(FAILED_MESSAGE)
+    if tuple(sys.version_info[:3]) < PYTHON_FLOOR:
+        raise VoxcpmModelError(NO_RUNTIME_MESSAGE)  # before any byte is fetched
     root = _root(models_path)
     if root.is_symlink():
         raise VoxcpmModelError(FAILED_MESSAGE)
@@ -205,7 +216,7 @@ def install(
             progress(DOWNLOAD_SHARE * min(count, BYTES) / BYTES)
 
         try:
-            fetch(download_url(), archive, SHA256, landed)
+            fetch(download_url(), archive, SHA256, landed, expected_bytes=BYTES)
         except EnglishModelError as error:  # the shared fetcher's hash mismatch
             raise VoxcpmModelError(MISMATCH_MESSAGE) from error
         except Exception as error:  # a cancel is a BaseException and passes through
@@ -217,7 +228,7 @@ def install(
         except Exception as error:  # noqa: BLE001 - unsafe, damaged or out of space; a cancel passes
             raise _failure(error) from error
         archive.unlink(missing_ok=True)  # its 87 MB are not needed past here
-        _check_version(staging / _TOP / _TOP)
+        _check_version(staging / _TOP / _TOP, lambda: progress(_UNPACK_END))
         progress(_UNPACK_END + 0.01)
         _swap(root, staging)
         progress(1.0)
@@ -226,9 +237,12 @@ def install(
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def _checked(member: tarfile.TarInfo) -> None:
+def _checked(member: tarfile.TarInfo, links: set[str]) -> None:
     """Our own refusals, before the `data` filter's: that filter strips a
-    leading slash instead of refusing it, and cannot know our one top folder."""
+    leading slash instead of refusing it, and cannot know our one top folder.
+    `links` holds the symlinks met so far: nothing may be written below one,
+    since a link checked by its name alone can be made to point anywhere by
+    a path that runs through an earlier link."""
 
     name = member.name
     path = PurePosixPath(name)
@@ -236,6 +250,9 @@ def _checked(member: tarfile.TarInfo) -> None:
         raise _Unsafe(f"unsafe name {name!r}")
     if path.parts[0] != _TOP:
         raise _Unsafe(f"{name!r} is outside {_TOP}/")
+    for depth in range(1, len(path.parts)):
+        if "/".join(path.parts[:depth]) in links:
+            raise _Unsafe(f"{name!r} passes through a link")
     if member.isreg() or member.isdir():
         return
     if member.issym():
@@ -245,50 +262,94 @@ def _checked(member: tarfile.TarInfo) -> None:
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
         if resolved != _TOP and not resolved.startswith(_TOP + "/"):
             raise _Unsafe(f"{name!r} links outside the folder")
+        links.add("/".join(path.parts))
         return
     raise _Unsafe(f"{name!r} is a hard link or a special file")
 
 
-def _unpack(archive: Path, staging: Path, progress: Callable[[float], None]) -> None:
-    limit = UNPACKED_BYTES + UNPACK_MARGIN
+def _unpack(
+    archive: Path,
+    staging: Path,
+    progress: Callable[[float], None],
+    limit: int | None = None,
+) -> None:
+    limit = UNPACKED_BYTES + UNPACK_MARGIN if limit is None else limit
+    total = max(UNPACKED_BYTES, 1)
     done = 0
     count = 0
+    links: set[str] = set()
     with tarfile.open(archive, mode="r|xz") as tar:
         for member in tar:
             count += 1
             if count > MAX_MEMBERS:
                 raise _Unsafe("too many entries")
-            _checked(member)
+            _checked(member, links)
             if member.isreg():
                 done += member.size
                 if done > limit:
                     raise _Unsafe("the archive unpacks past its pinned size")
             # The cancel point: once per entry, before it is written.
-            progress(DOWNLOAD_SHARE + (_UNPACK_END - DOWNLOAD_SHARE) * min(done, UNPACKED_BYTES) / UNPACKED_BYTES)
+            progress(DOWNLOAD_SHARE + (_UNPACK_END - DOWNLOAD_SHARE) * min(done, total) / total)
             tar.extract(member, path=staging, filter="data")
 
 
-def _check_version(executable: Path) -> None:
+#: What `check_unpack` allows an archive to hold before a pin says how much.
+_CHECK_LIMIT = 4 << 30
+
+
+def check_unpack(archive: Path, destination: Path) -> None:
+    """Unpack `archive` into the existing folder `destination` exactly as the
+    install does (the same checks, the `data` filter, the size cap), for the
+    build script's `verify` step. Raises `_Unsafe` (or a `tarfile` error) on
+    anything the install would refuse."""
+
+    _unpack(archive, destination, lambda fraction: None, UNPACKED_BYTES + UNPACK_MARGIN if UNPACKED_BYTES else _CHECK_LIMIT)
+
+
+def _check_version(executable: Path, cancel_point: Callable[[], None] = lambda: None) -> None:
     """The unpacked runtime must run and say the pinned version, before it is
-    allowed anywhere near the real folder."""
+    allowed anywhere near the real folder. `cancel_point` runs every tenth of
+    a second while it is waited on: whatever it raises (a cancel) kills the
+    runtime and its children and propagates."""
 
     environment = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/")}
+    if not (executable.is_file() and os.access(executable, os.X_OK)):
+        raise VoxcpmModelError(START_MESSAGE)
     try:
-        if not (executable.is_file() and os.access(executable, os.X_OK)):
-            raise VoxcpmModelError(START_MESSAGE)
-        done = subprocess.run(
+        process = subprocess.Popen(
             [str(executable), "--version"],
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
             errors="replace",
-            timeout=VERSION_TIMEOUT_SECONDS,
             env=environment,
-            check=False,
+            start_new_session=True,  # one group, so a hung child cannot outlive the kill
         )
-    except (OSError, subprocess.SubprocessError) as error:
+    except OSError as error:
         raise VoxcpmModelError(START_MESSAGE) from error
-    if done.returncode != 0 or done.stdout.strip() != RUNTIME_VERSION:
+    deadline = time.monotonic() + VERSION_TIMEOUT_SECONDS
+    try:
+        while True:
+            cancel_point()
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise VoxcpmModelError(START_MESSAGE)
+            try:
+                output, _ = process.communicate(timeout=min(_VERSION_POLL_SECONDS, left))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    finally:
+        if process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except OSError:
+                process.kill()
+            process.wait()
+        if process.stdout is not None:
+            process.stdout.close()
+    if process.returncode != 0 or output.strip() != RUNTIME_VERSION:
         raise VoxcpmModelError(START_MESSAGE)
 
 
@@ -307,8 +368,8 @@ def _swap(root: Path, staging: Path) -> None:
             os.rename(staging / _TOP, target)
         except OSError:
             if retired is not None:
-                os.rename(retired, target)
-                retired = None
+                old, retired = retired, None  # from here the finally must not delete it
+                os.rename(old, target)
             raise
         temporary = root / f"{_DOWNLOAD}marker.tmp"
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
