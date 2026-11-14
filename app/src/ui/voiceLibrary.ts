@@ -254,7 +254,7 @@ export function librariesForLanguage(language: Language, voices: readonly Voice[
  * download cut off before its large weights file stays under it, and the
  * readiness check after the switch is the real guard. */
 const WHOLE_SHARE = 0.5;
-function buildWhole(status: ModelStatus, build: "fp32" | "int8"): boolean {
+export function buildWhole(status: ModelStatus, build: "fp32" | "int8"): boolean {
   return (status.installed[build] ?? 0) >= VIENEU_BYTES[build] * WHOLE_SHARE;
 }
 

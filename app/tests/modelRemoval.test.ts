@@ -114,11 +114,15 @@ test("removal: a remove that throws after a good switch reports the error and ke
 
 // A VieNeu build download that starts on the other build sets the precision to it and restarts the
 // engine; a download that does not finish must leave the Mac reading with what it read before.
-function restoring(options: { failSetting?: boolean; failRestart?: boolean } = {}) {
+function restoring(options: { failSetting?: boolean; failRestart?: boolean; installed?: ModelStatus["installed"]; failStatus?: boolean } = {}) {
   const log: string[] = [];
   return {
     log,
     calls: {
+      status: async (): Promise<ModelStatus> => {
+        if (options.failStatus) throw new Error("status failed");
+        return { ready: false, precision: "int8", installed: options.installed ?? BOTH.installed };
+      },
       setPrecision: async (precision: string) => {
         log.push(`set_precision:${precision}`);
         if (options.failSetting) throw new Error("set failed");
@@ -156,4 +160,21 @@ test("build download: a restore that fails is told apart, whether setting or res
     const { calls } = restoring(options);
     assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "restore_failed" });
   }
+});
+
+test("build download: the earlier build is put back only when it is whole on disk", async () => {
+  // Only the build being fetched is here (the earlier one was never downloaded): nothing to put back.
+  const { calls, log } = restoring({ installed: { int8: 100 * MB } });
+  assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "kept" });
+  assert.deepEqual(log, []);
+  // A cut-off earlier build is not whole either.
+  const cut = restoring({ installed: { fp32: 100 * MB, int8: 331 * MB } });
+  assert.deepEqual(await endBuildDownload("failed", "fp32", cut.calls), { kind: "kept" });
+  assert.deepEqual(cut.log, []);
+});
+
+test("build download: when the status cannot be read, the earlier build is still put back", async () => {
+  const { calls, log } = restoring({ failStatus: true });
+  assert.deepEqual(await endBuildDownload("failed", "fp32", calls), { kind: "restored" });
+  assert.deepEqual(log, ["set_precision:fp32", "restart"]);
 });

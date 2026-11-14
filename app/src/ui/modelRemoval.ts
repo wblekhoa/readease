@@ -9,7 +9,7 @@
  * every failure point has a test without a shell.
  */
 import type { LibraryId, ModelStatus } from "./readingSources.ts";
-import { canSwitchBeforeRemove } from "./voiceLibrary.ts";
+import { buildWhole, canSwitchBeforeRemove } from "./voiceLibrary.ts";
 
 export type RemovalCalls = {
   setPrecision: (precision: string) => Promise<unknown>;
@@ -93,12 +93,19 @@ export type DownloadSettled =
   | { kind: "restore_failed" };
 
 /** Put the precision in use before the download back when it was cancelled or
- * failed. `previous` is null when the download did not switch builds. */
+ * failed, and only when that build is whole on disk: a Mac that never had it
+ * would restart the engine for a build that cannot read. `previous` is null
+ * when the download did not switch builds. When the status cannot be read the
+ * build is put back anyway. */
 export async function endBuildDownload(
   end: DownloadEnd,
   previous: string | null,
-  calls: Pick<RemovalCalls, "setPrecision" | "restart">,
+  calls: Pick<RemovalCalls, "setPrecision" | "restart" | "status">,
 ): Promise<DownloadSettled> {
   if (end === "done" || !previous) return { kind: "kept" };
+  if (previous === "fp32" || previous === "int8") {
+    const status = await calls.status().catch(() => null);
+    if (status && !buildWhole(status, previous)) return { kind: "kept" };
+  }
   return (await rollBack(previous, calls as RemovalCalls)) ? { kind: "restored" } : { kind: "restore_failed" };
 }
