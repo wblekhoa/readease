@@ -5,6 +5,7 @@ import { setLanguage } from "../src/i18n.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 import {
   canSwitchBeforeRemove,
+  featuredAfterArrival,
   libraryHeading,
   libraryName,
   libraryOfJob,
@@ -384,4 +385,47 @@ test("voiceAfterRemoval never picks a paid voice, and is null when nothing can r
 
 test("voiceAfterRemoval with no voice in use takes the first fitting one (a first download)", () => {
   assert.equal(voiceAfterRemoval([DUC_TRI, HEART], [], "", "en", {}), HEART.id);
+});
+
+// RE-VOICE-021: featured voices are added when a library arrives, never dropped when one goes.
+const NOT_READY = status({ ready: false, installed: {}, english: { ready: false, installed: 0, download_bytes: 335 * MB } });
+test("featured voices: removing Kokoro then downloading VoxCPM2 adds the VoxCPM2 pair and keeps the Kokoro ids", () => {
+  const list = [DUC_TRI.id, HEART.id, MICHAEL.id];
+  const kokoroGone = status({ english: { ready: false, installed: 0, download_bytes: 335 * MB } });
+  const voxcpmIn = { ...kokoroGone, voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } };
+  // The removal itself stores nothing new and drops nothing.
+  assert.equal(featuredAfterArrival({ shortlist: list, before: status(), after: kokoroGone, chosen: true }), null);
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: list, before: kokoroGone, after: voxcpmIn, chosen: true }),
+    [DUC_TRI.id, HEART.id, MICHAEL.id, BAO.id, THU_HA.id],
+  );
+});
+
+test("featured voices: nothing new, a pair already there, or no earlier status saves nothing", () => {
+  const withPair = [BAO.id, DUC_TRI.id, THU_HA.id];
+  const voxcpmIn = status({ voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } });
+  assert.equal(featuredAfterArrival({ shortlist: withPair, before: status(), after: voxcpmIn, chosen: true }), null);
+  assert.equal(featuredAfterArrival({ shortlist: [DUC_TRI.id], before: status(), after: status(), chosen: true }), null);
+  assert.equal(featuredAfterArrival({ shortlist: [DUC_TRI.id], before: null, after: voxcpmIn, chosen: true }), null);
+  // Ids of a library that is not here stay stored, in their order.
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: [HEART.id, "voxcpm:hong"], before: status(), after: voxcpmIn, chosen: true }),
+    [HEART.id, "voxcpm:hong", BAO.id, THU_HA.id],
+  );
+});
+
+test("featured voices: a list never chosen is left to the starting seed", () => {
+  const voxcpmIn = status({ voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } });
+  assert.equal(featuredAfterArrival({ shortlist: [], before: status(), after: voxcpmIn, chosen: false }), null);
+});
+
+test("featured voices: VieNeu arriving adds its pair, a switch between its builds does not", () => {
+  const fp32: ModelStatus = { ...NOT_READY, ready: true, installed: { fp32: 626 * MB, int8: 331 * MB } };
+  const int8: ModelStatus = { ...fp32, precision: "int8" };
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: [HEART.id], before: NOT_READY, after: fp32, chosen: true }),
+    [HEART.id, DUC_TRI.id, NGOC_LINH.id],
+  );
+  // The person took the pair off; a precision switch is not an arrival.
+  assert.equal(featuredAfterArrival({ shortlist: [HEART.id], before: fp32, after: int8, chosen: true }), null);
 });

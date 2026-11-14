@@ -38,14 +38,12 @@ import {
 } from "./ui/SettingsPanel";
 import { VoicesPanel } from "./ui/VoicesPanel";
 import { VoiceLibraryRemoveDialog } from "./ui/VoiceLibrary.tsx";
-import { removeDialogCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
+import { featuredAfterArrival, removeDialogCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
 import type { LibraryId } from "./ui/readingSources";
 import { PronunciationsPanel } from "./ui/PronunciationsPanel";
 import { readPronunciations } from "./ui/pronunciations";
 import {
-  addFeatured,
   canSpeak,
-  engineOf,
   favoritesFirst,
   initialFavorites,
   initialShortlist,
@@ -369,9 +367,9 @@ export default function App() {
   /* A removal ran: the voice in use is looked at again once the catalogue
      comes back, even when it came back empty. */
   const removalPending = useRef(false);
-  /* The engines the catalogue has listed so far: a new one brings its
-     featured pair onto the quick picker. Null until the first listing. */
-  const seenEngines = useRef<Set<string> | null>(null);
+  /* The model status the last time it was looked at: a library that goes
+     from not ready to ready brings its featured pair onto the quick picker. */
+  const previousStatus = useRef<ModelStatus | null>(null);
   // One chrome popover at a time, including openers exempted by useDismiss.
   // Closing an outgoing Presence must not dismiss the panel replacing it.
   type ReaderPanel = "voice" | "translation" | "reading" | "cost" | "export";
@@ -1368,20 +1366,16 @@ export default function App() {
   }, [voices]);
 
   /* A library that was just downloaded brings its featured pair onto the
-     quick picker (RE-VOICE-021), once: the person can take them off again. */
+     quick picker (RE-VOICE-021), once: the person can take them off again.
+     Stored ids of a library that went are kept, hidden until it is back. */
   useEffect(() => {
-    if (!voices.length) return;
-    const engines = new Set(voices.map(engineOf));
-    const seen = seenEngines.current;
-    seenEngines.current = engines;
-    if (seen === null) return;
-    const added = [...engines].filter((engine) => !seen.has(engine));
-    if (!added.length) return;
-    const known = new Set(voices.map((voice) => voice.id));
-    const next = added.reduce((ids, engine) => addFeatured(ids, engine), shortlist)
-      .filter((id) => known.has(id));
-    if (next.length !== shortlist.length) rememberShortlist(next);
-  }, [voices]);
+    const before = previousStatus.current;
+    previousStatus.current = models.status;
+    const stored = storedShortlist.current;
+    const chosen = stored.touched || Boolean(stored.value);
+    const next = featuredAfterArrival({ shortlist, before, after: models.status, chosen });
+    if (next) rememberShortlist(next);
+  }, [models.status]);
 
   /** Speak one sentence in a voice, so a choice can be heard before it is made.
    *

@@ -13,6 +13,8 @@ import { isPaidVoice } from "./readingCost.ts";
 import {
   anythingReadable,
   LIBRARY_IDS,
+  libraryReady,
+  librariesJustReady,
   offeredFor,
   ON_DISK_BYTES,
   voiceForTab,
@@ -21,7 +23,7 @@ import {
   type LibraryId,
   type ModelStatus,
 } from "./readingSources.ts";
-import { engineOf, tidyName, type Voice } from "./voiceShortlist.ts";
+import { addFeatured, engineOf, tidyName, type Voice } from "./voiceShortlist.ts";
 
 /** At or under this much RAM, the Standard build is suggested to somebody
  * on Highest: measured 08/10 at M1-like threads, Standard holds ~0.44 GB
@@ -217,6 +219,29 @@ export function canSwitchBeforeRemove(status: ModelStatus, build: string): "fp32
   if (status.precision !== build) return null;
   const other = otherBuild(build);
   return onDisk(status.installed[other]) ? other : null;
+}
+
+/** The quick picker after the status moved: each engine that just arrived -
+ * none of its libraries ready before, one ready now - brings its featured
+ * pair (RE-VOICE-021). A switch between VieNeu's builds is not an arrival.
+ * Ids of a library that is not here stay stored and hidden; nothing is ever
+ * dropped. Null when the list would not change, or when it was never chosen:
+ * the starting seed already holds every listed engine's pair then. */
+export function featuredAfterArrival(input: {
+  shortlist: readonly string[];
+  before: ModelStatus | null;
+  after: ModelStatus | null;
+  /** The person has a list of their own (stored or edited). */
+  chosen: boolean;
+}): string[] | null {
+  const { shortlist, before, after, chosen } = input;
+  if (!chosen || !before || !after) return null;
+  const readyBefore = new Set(LIBRARY_IDS.filter((id) => libraryReady(before, id)).map(libraryEngine));
+  const arrived = [...new Set(librariesJustReady(before, after).map(libraryEngine))]
+    .filter((engine) => !readyBefore.has(engine));
+  const next = arrived.reduce((ids, engine) => addFeatured(ids, engine), [...shortlist]);
+  const same = next.length === shortlist.length && next.every((id, index) => id === shortlist[index]);
+  return same ? null : next;
 }
 
 /** Why a voice is in use. */

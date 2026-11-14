@@ -208,7 +208,7 @@ export const LIBRARY_IDS: readonly LibraryId[] = ["vieneu-fp32", "vieneu-int8", 
 /** Whether a library is reading-ready. A VieNeu build counts only while the
  * engine is configured for it, so a precision switch moves readiness from
  * one build to the other. */
-function libraryReady(status: ModelStatus, id: LibraryId): boolean {
+export function libraryReady(status: ModelStatus, id: LibraryId): boolean {
   if (id === "kokoro") return Boolean(status.english?.ready);
   if (id === "voxcpm") return Boolean(status.voxcpm?.ready);
   return status.ready && status.precision === id.slice("vieneu-".length);
