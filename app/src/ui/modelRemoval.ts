@@ -9,6 +9,7 @@
  * every failure point has a test without a shell.
  */
 import type { LibraryId, ModelStatus } from "./readingSources.ts";
+import { text } from "../i18n.ts";
 import { buildWhole, canSwitchBeforeRemove } from "./voiceLibrary.ts";
 
 export type RemovalCalls = {
@@ -96,7 +97,7 @@ export type DownloadSettled =
  * failed, and only when that build is whole on disk: a Mac that never had it
  * would restart the engine for a build that cannot read. `previous` is null
  * when the download did not switch builds. When the status cannot be read the
- * build is put back anyway. */
+ * build is not known to be whole, so it is left as it is. */
 export async function endBuildDownload(
   end: DownloadEnd,
   previous: string | null,
@@ -105,7 +106,23 @@ export async function endBuildDownload(
   if (end === "done" || !previous) return { kind: "kept" };
   if (previous === "fp32" || previous === "int8") {
     const status = await calls.status().catch(() => null);
-    if (status && !buildWhole(status, previous)) return { kind: "kept" };
+    if (!status || !buildWhole(status, previous)) return { kind: "kept" };
   }
   return (await rollBack(previous, calls as RemovalCalls)) ? { kind: "restored" } : { kind: "restore_failed" };
+}
+
+/** What the person reads when a build download that switched builds ends
+ * without finishing. Set back: the note the end already had (the engine is
+ * where it was). Kept: the engine stays on the build that was being fetched,
+ * so the person is asked to choose a build. `note` is null for a failure the
+ * engine gave no message for. */
+export function downloadEndNote(
+  settled: DownloadSettled,
+  end: DownloadEnd,
+  switched: boolean,
+  note: string | null,
+): string | null {
+  if (settled.kind === "restore_failed") return text("model.restore_failed");
+  if (settled.kind !== "kept" || !switched || end === "done") return note;
+  return end === "cancelled" ? text("model.cancelled_kept") : note ? `${note} ${text("model.choose_build")}` : text("model.choose_build");
 }

@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -589,9 +590,10 @@ class InstallTests(RuntimeTestCase):
         # looking for a cancel while it waits.
         pids = self.work / "detached"
         # The runtime exits only after the child is in its own session.
-        sleeper = (f"{sys.executable} -c 'import os, time; os.setsid(); "
-                   f"open(\"{pids}\", \"w\").write(str(os.getpid())); time.sleep(8)'")
-        script = (f"#!/bin/sh\n{sleeper} &\nwhile [ ! -s {pids} ]; do sleep 0.02; done\n"
+        code = ("import os, time; os.setsid(); "
+                f"open({str(pids)!r}, 'w').write(str(os.getpid())); time.sleep(8)")
+        sleeper = f"{shlex.quote(sys.executable)} -c {shlex.quote(code)}"
+        script = (f"#!/bin/sh\n{sleeper} &\nwhile [ ! -s {shlex.quote(str(pids))} ]; do sleep 0.02; done\n"
                   "echo 1\nexit 0\n").encode()
         archive = self.make([directory(TOP), regular(f"{TOP}/{TOP}", script, 0o755)])
 
@@ -608,6 +610,11 @@ class InstallTests(RuntimeTestCase):
         with mock.patch.object(runtime, "VERSION_TIMEOUT_SECONDS", 1.0), \
                 self.assertRaises(voxcpm_model.VoxcpmModelError):
             self.install(archive, lambda fraction: looks.append(time.monotonic()))
+        # The child really left the runtime's session before the verdict.
+        self.assertTrue(pids.exists(), "the child never reached its own session")
+        child = int(pids.read_text())
+        self.assertEqual(os.getsid(child), child)
+        self.assertNotEqual(os.getsid(child), os.getsid(0))
         self.assertLess(time.monotonic() - began, 3.0)
         self.assert_nothing_installed()
         self.assertGreater(len([at for at in looks if at - began > 0.5]), 3)

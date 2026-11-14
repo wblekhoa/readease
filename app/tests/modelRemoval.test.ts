@@ -3,9 +3,10 @@
  * The engine calls are passed in, so each step can be made to fail and the
  * order of what was asked of the engine can be read back. */
 import assert from "node:assert/strict";
+import { setLanguage } from "../src/i18n.ts";
 import { test } from "node:test";
 
-import { endBuildDownload, removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
+import { downloadEndNote, endBuildDownload, removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 
 const MB = 1_000_000;
@@ -173,8 +174,28 @@ test("build download: the earlier build is put back only when it is whole on dis
   assert.deepEqual(cut.log, []);
 });
 
-test("build download: when the status cannot be read, the earlier build is still put back", async () => {
-  const { calls, log } = restoring({ failStatus: true });
-  assert.deepEqual(await endBuildDownload("failed", "fp32", calls), { kind: "restored" });
-  assert.deepEqual(log, ["set_precision:fp32", "restart"]);
+test("build download: when the status cannot be read, the earlier build is not put back", async () => {
+  for (const end of ["cancelled", "failed"] as const) {
+    const { calls, log } = restoring({ failStatus: true });
+    assert.deepEqual(await endBuildDownload(end, "fp32", calls), { kind: "kept" });
+    assert.deepEqual(log, []);
+  }
+});
+
+test("build download note: kept after a switch asks for a build in the library, set back keeps the plain note, in both languages", () => {
+  try {
+    setLanguage("vi");
+    assert.equal(downloadEndNote({ kind: "kept" }, "cancelled", true, "Đã huỷ tải. Bản đang dùng giữ nguyên."), "Đã huỷ tải. Hãy chọn bản dùng trong Thư viện giọng.");
+    assert.equal(downloadEndNote({ kind: "restored" }, "cancelled", true, "Đã huỷ tải. Bản đang dùng giữ nguyên."), "Đã huỷ tải. Bản đang dùng giữ nguyên.");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, null), "Hãy chọn bản dùng trong Thư viện giọng.");
+    setLanguage("en");
+    assert.equal(downloadEndNote({ kind: "kept" }, "cancelled", true, "unchanged"), "Download cancelled. Choose a build under Voice libraries.");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, "No network."), "No network. Choose a build under Voice libraries.");
+    assert.equal(downloadEndNote({ kind: "restored" }, "failed", true, "No network."), "No network.");
+    // No switch was made, or the download finished: nothing changed, the note stays as it was.
+    assert.equal(downloadEndNote({ kind: "kept" }, "cancelled", false, "Download cancelled. The build in use is unchanged."), "Download cancelled. The build in use is unchanged.");
+    assert.equal(downloadEndNote({ kind: "kept" }, "done", true, null), null);
+  } finally {
+    setLanguage("vi");
+  }
 });

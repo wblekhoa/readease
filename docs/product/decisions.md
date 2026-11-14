@@ -12,6 +12,17 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · The earlier build is put back only when the app runs and that build is whole
+- **Context**: the entry below says a cancelled or failed download puts the earlier build back. That holds only while the
+  app keeps running (what it remembers is not saved) and only when the earlier build is whole on disk. Otherwise the
+  engine stays on the build that was being fetched, and "the build in use is unchanged" would be false.
+- **Decision (AI default, not owner-confirmed)**: both conditions are the rule. A status that cannot be read counts as
+  not whole: nothing is set back and the engine is not restarted. On that path the note says the download was cancelled
+  (or failed) and asks the person to choose a build in the voice library; after a set-back the plain note stays.
+  Quitting during the download keeps the chosen build until the person chooses again.
+- **Evidence**: `app/tests/modelRemoval.test.ts`; REQ RE-VOICE-021.
+- **Reversal**: a new entry here.
+
 ## 2026-11-14 · A cancelled VieNeu download puts the earlier build back
 - **Context**: starting a download of the other VieNeu build sets the precision to it and restarts the engine. Cancelled
   or failed, the Mac stayed configured for a build that was not here: VieNeu could not read after a relaunch until the

@@ -14,7 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
-import { endBuildDownload, removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
+import { downloadEndNote, endBuildDownload, removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
 import { jobAfterProgress, type RemovalId } from "./voiceLibrary";
 
 export type ModelJob = {
@@ -116,9 +116,10 @@ export function useModels(): Models {
         // A build download that did not finish: the engine goes back to the build
         // that was in use. The job stays until it has, so nothing starts under it.
         setJob((current) => current && { ...current, progress: null, message: text("model.restarting") });
-        void endBuildDownload(cancelled ? "cancelled" : "failed", previous, engineCalls()).then((settled) => {
+        const end = cancelled ? "cancelled" : "failed";
+        void endBuildDownload(end, previous, engineCalls()).then((settled) => {
           setJob(null);
-          setNote(settled.kind === "restore_failed" ? text("model.restore_failed") : note);
+          setNote(downloadEndNote(settled, end, true, note));
           refresh();
         });
       },
@@ -152,7 +153,7 @@ export function useModels(): Models {
       const previous = switchedFrom.current;
       switchedFrom.current = null;
       const settled = await endBuildDownload("failed", previous, engineCalls());
-      setNote(settled.kind === "restore_failed" ? text("model.restore_failed") : engineMessage(error));
+      setNote(downloadEndNote(settled, "failed", previous !== null, engineMessage(error)));
       setJob(null);
     }
   }, [status?.precision]);

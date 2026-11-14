@@ -732,6 +732,8 @@ export const TEXT = {
   "model.use_build": ["Dùng bản này", "Use this build"],
   "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
+  "model.cancelled_kept": ["Đã huỷ tải. Hãy chọn bản dùng trong Thư viện giọng.", "Download cancelled. Choose a build under Voice libraries."],
+  "model.choose_build": ["Hãy chọn bản dùng trong Thư viện giọng.", "Choose a build under Voice libraries."],
   "model.preparing": ["Đang tải giọng đọc…", "Downloading the voice…"],
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],
   /* Two models, one per language, each downloaded on request: the settings
