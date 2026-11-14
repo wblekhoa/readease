@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
+  FEATURED,
   STARTING_VOICES,
+  addFeatured,
   canSpeak,
   chipName,
   favoritesFirst,
@@ -26,6 +28,7 @@ import {
   vouchedFor,
 } from "../src/ui/voiceShortlist.ts";
 import { setLanguage } from "../src/i18n.ts";
+import { offeredFor, voicesFor } from "../src/ui/readingSources.ts";
 
 // These cases are written in Vietnamese, and the interface now starts in
 // English until the Mac says otherwise.
@@ -465,4 +468,57 @@ test("a twin's chip says its first descriptor in the reader's language, not the 
   } finally {
     setLanguage("vi");
   }
+});
+
+// RE-VOICE-021: each library brings two featured voices into the quick picker.
+const BAO = { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam", languages: ["vi"], engine: "voxcpm" };
+const THU_HA = { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ", languages: ["vi"], engine: "voxcpm" };
+const HONG = { id: "voxcpm:hong", label: "Hồng — Nữ", languages: ["vi"], engine: "voxcpm" };
+const BELLA = { id: "af_bella", label: "Bella — Nữ · Mỹ", languages: ["en"], engine: "kokoro" };
+const MICHAEL = { id: "am_michael", label: "Michael — Nam · Mỹ", languages: ["en"], engine: "kokoro" };
+
+test("the featured pairs are the ones the owner chose", () => {
+  assert.deepEqual(FEATURED.voxcpm, ["voxcpm:bao-lam", "voxcpm:thu-ha"]);
+  assert.deepEqual(FEATURED.vieneu, ["Đức Trí", "Ngọc Linh"]);
+  assert.deepEqual(FEATURED.kokoro, ["af_heart", "am_michael"]);
+});
+
+test("addFeatured appends the pair in order and never duplicates", () => {
+  assert.deepEqual(addFeatured([], "voxcpm"), ["voxcpm:bao-lam", "voxcpm:thu-ha"]);
+  assert.deepEqual(addFeatured(["Adam", "voxcpm:thu-ha"], "voxcpm"), ["Adam", "voxcpm:thu-ha", "voxcpm:bao-lam"]);
+  // Already there: the same list comes back, in the reader's own order.
+  const edited = ["voxcpm:thu-ha", "Adam", "voxcpm:bao-lam"];
+  assert.deepEqual(addFeatured(edited, "voxcpm"), edited);
+  // An engine with no pair changes nothing.
+  assert.deepEqual(addFeatured(["Adam"], "openai"), ["Adam"]);
+});
+
+test("a Mac that never chose starts with the two featured voices of VoxCPM2 alone", () => {
+  assert.deepEqual(initialShortlist(null, [BAO, THU_HA, HONG]), ["voxcpm:bao-lam", "voxcpm:thu-ha"]);
+});
+
+test("the never-chosen list adds every engine's featured pair to the starting five, in catalogue order", () => {
+  const catalogue = [...SHIPPED, BAO, THU_HA, HONG, BELLA, MICHAEL, { id: "af_heart", label: "Heart", engine: "kokoro" }];
+  assert.deepEqual(initialShortlist(null, catalogue), [
+    ...STARTING_VOICES,
+    "voxcpm:bao-lam",
+    "voxcpm:thu-ha",
+    "am_michael",
+    "af_heart",
+  ]);
+  // A list the reader made is theirs: nothing is added to it.
+  assert.deepEqual(initialShortlist('["Adam"]', catalogue), ["Adam"]);
+});
+
+// RE-VOICE-016: the 14 voices are Vietnamese only, so English shows no VoxCPM2 group.
+test("the English tab has no VoxCPM2 group and no empty heading", () => {
+  const all = [{ id: "Adam", label: "Adam", languages: ["vi"] }, BAO, THU_HA, BELLA, MICHAEL];
+  const english = voicesFor(all, "en");
+  assert.deepEqual(grouped(voiceGroups(english, [])), [["all", [BELLA.id, MICHAEL.id]]]);
+  assert.deepEqual(grouped(voiceGroups(offeredFor(all, [BAO.id, BELLA.id], "", "en"), [])), [["all", [BELLA.id]]]);
+  // With a favourite, the groups that exist are named and none is empty.
+  const named = voiceGroups(english, [BELLA.id]).map((group) => group.kind);
+  assert.deepEqual(named, ["starred", "kokoro"]);
+  // The Vietnamese tab does list VoxCPM2 as its own group.
+  assert.ok(voiceGroups(voicesFor(all, "vi"), []).some((group) => group.kind === "voxcpm"));
 });

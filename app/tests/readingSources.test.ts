@@ -7,14 +7,17 @@ import {
   initialReadingLanguage,
   languageHint,
   languageOfVoice,
+  librariesJustReady,
   offeredFor,
   readable,
+  sourcesLine,
   voiceForTab,
   voicesFor,
   voxcpmRow,
   type ModelStatus,
 } from "../src/ui/readingSources.ts";
 import type { Voice } from "../src/ui/voiceShortlist.ts";
+import { setLanguage } from "../src/i18n.ts";
 
 const ADAM: Voice = { id: "Adam", label: "Adam — Nam · Nam · Giọng đọc tự nhiên", languages: ["vi"] };
 const LY: Voice = { id: "Trúc Ly", label: "Trúc Ly — Nữ · Bắc · Phong cách tự nhiên", languages: ["vi"] };
@@ -176,4 +179,61 @@ test("VoxCPM2 counts as a local reader by each voice's own languages", () => {
 test("the first-run screen is not due once VoxCPM2 is ready", () => {
   assert.equal(firstRunNeeded(VOX_READY, {}), false);
   assert.equal(firstRunNeeded({ ...NOTHING, voxcpm: { ...VOX_READY.voxcpm!, ready: false } }, {}), true);
+});
+
+const THU_HA: Voice = { id: "voxcpm:thu-ha", label: "Thu Hà", languages: ["vi"], engine: "voxcpm" };
+const VIENEU_READY: ModelStatus = { ...NOTHING, ready: true, precision: "fp32", installed: { fp32: 626_000_000 } };
+
+// RE-VOICE-019: the line under a language names every local engine that has a voice for it.
+test("sourcesLine on a Mac with only VoxCPM2 names VoxCPM2 and its voices", () => {
+  setLanguage("vi");
+  assert.equal(sourcesLine("vi", VOX_READY, [BAO, THU_HA], {}), "VoxCPM2 trên máy · 2 giọng");
+  setLanguage("en");
+  assert.equal(sourcesLine("en", VOX_READY, [BAO], {}), "Download a model, or add an API key below.");
+  assert.equal(sourcesLine("vi", VOX_READY, [BAO], {}), "VoxCPM2 on this Mac · 1 voice");
+  setLanguage("vi");
+});
+
+test("sourcesLine lists the engines in their own order and counts all their voices", () => {
+  setLanguage("vi");
+  const status: ModelStatus = { ...VIENEU_READY, voxcpm: VOX_READY.voxcpm };
+  assert.equal(sourcesLine("vi", status, [ADAM, LY, BAO], {}), "VieNeu, VoxCPM2 trên máy · 3 giọng");
+  // The English tab sees Kokoro only: VoxCPM2's voices are Vietnamese.
+  const both: ModelStatus = { ...status, english: { ready: true, installed: 1, download_bytes: 1 } };
+  setLanguage("en");
+  const kokoro = [HEART, MICHAEL].map((voice) => ({ ...voice, engine: "kokoro" }));
+  assert.equal(sourcesLine("en", both, [ADAM, LY, BAO, ...kokoro], {}), "Kokoro on this Mac · 2 voices");
+  setLanguage("vi");
+});
+
+test("sourcesLine adds the paid voices, and says how to read when nothing does", () => {
+  setLanguage("vi");
+  assert.equal(
+    sourcesLine("vi", VIENEU_READY, [ADAM, NHU], { elevenlabs: true }),
+    "VieNeu trên máy · 1 giọng · API · 1 giọng",
+  );
+  assert.equal(sourcesLine("vi", NOTHING, [], {}), "Tải mô hình về máy, hoặc nhập khoá API bên dưới.");
+});
+
+// RE-VOICE-021
+test("librariesJustReady: no earlier status means nothing just arrived", () => {
+  assert.deepEqual(librariesJustReady(null, VOX_READY), []);
+});
+
+test("librariesJustReady reports a library that went from not ready to ready", () => {
+  const before: ModelStatus = { ...NOTHING, voxcpm: { ...VOX_READY.voxcpm!, ready: false } };
+  assert.deepEqual(librariesJustReady(before, VOX_READY), ["voxcpm"]);
+  assert.deepEqual(librariesJustReady(VOX_READY, VOX_READY), []);
+  const english: ModelStatus = { ...NOTHING, english: { ready: true, installed: 1, download_bytes: 1 } };
+  assert.deepEqual(librariesJustReady(NOTHING, english), ["kokoro"]);
+  // Removing a library is not arriving.
+  assert.deepEqual(librariesJustReady(VOX_READY, NOTHING), []);
+});
+
+test("librariesJustReady reports the build a precision switch brought in", () => {
+  const fp32: ModelStatus = { ...NOTHING, ready: true, precision: "fp32", installed: { fp32: 626_000_000, int8: 331_000_000 } };
+  const int8: ModelStatus = { ...fp32, precision: "int8" };
+  assert.deepEqual(librariesJustReady(fp32, int8), ["vieneu-int8"]);
+  // The first download of a build on a Mac with none.
+  assert.deepEqual(librariesJustReady(NOTHING, fp32), ["vieneu-fp32"]);
 });

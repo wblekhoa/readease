@@ -306,7 +306,26 @@ export const STARTING_VOICES = [
   "Ngọc Linh",
 ] as const;
 
-/** The list to start from: the stored one, or the starting five.
+/** The two voices each local engine brings into the quick picker when its
+ * library finishes downloading (owner, 14/11, RE-VOICE-021). A pair per
+ * engine, never a cap on the list. */
+export const FEATURED: Readonly<Record<string, readonly [string, string]>> = {
+  voxcpm: ["voxcpm:bao-lam", "voxcpm:thu-ha"],
+  vieneu: ["Đức Trí", "Ngọc Linh"],
+  kokoro: ["af_heart", "am_michael"],
+};
+
+/** The list with an engine's featured pair on the end: only the ids it does
+ * not already hold, in the pair's order. Nothing is filtered against the
+ * catalogue - `offeredVoices` does that at display, so a voice that is not
+ * listed (yet) is stored and simply not shown. */
+export function addFeatured(ids: readonly string[], engine: string): string[] {
+  const pair = FEATURED[engine] ?? [];
+  return [...ids, ...pair.filter((id) => !ids.includes(id))];
+}
+
+/** The list to start from: the stored one, or the starting five plus the
+ * featured pair of every engine the catalogue lists.
  *
  * "Never chosen" and "chosen to be empty" are different, and only the first
  * gets seeded - otherwise a person who switched every voice off would find
@@ -317,9 +336,11 @@ export function initialShortlist(
   catalogue: readonly Voice[],
 ): string[] {
   if (stored === null || stored === undefined || stored === "") {
-    return catalogue
-      .filter((voice) => (STARTING_VOICES as readonly string[]).includes(voice.id))
-      .map((voice) => voice.id);
+    const wanted = new Set<string>(STARTING_VOICES);
+    for (const engine of new Set(catalogue.map(engineOf))) {
+      for (const id of FEATURED[engine] ?? []) wanted.add(id);
+    }
+    return catalogue.filter((voice) => wanted.has(voice.id)).map((voice) => voice.id);
   }
   return parseShortlist(stored).map((id) => rehomed(id, catalogue));
 }

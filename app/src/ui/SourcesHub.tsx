@@ -24,14 +24,12 @@ import {
   canRead,
   LANGUAGES,
   readable,
-  voicesFor,
-  type Language,
-  type ModelStatus,
+  sourcesLine,
 } from "./readingSources";
 import type { Models } from "./useModels";
 import type { TranslationSettings } from "./translation";
 import { TranslationSources } from "./TranslationSources";
-import { engineOf, type Voice } from "./voiceShortlist";
+import type { Voice } from "./voiceShortlist";
 
 export type SourcesProps = {
   models: Models;
@@ -45,28 +43,7 @@ export type SourcesProps = {
   translation?: ReactNode;
 };
 
-/** What reads a language, in one line: the model on this Mac and how many
- * voices it brings, the paid voices that fit, or the two ways to get one. */
-export function sourcesLine(
-  language: Language,
-  status: ModelStatus | null,
-  voices: readonly Voice[],
-  keysSet: Record<string, boolean>,
-): string {
-  const found = readable(language, status, voices, keysSet);
-  const parts: string[] = [];
-  if (found.local) {
-    // The line names one model, so it counts that model's voices only -
-    // not VoxCPM2's, which speak Vietnamese too (RE-VOICE-015).
-    const engine = language === "vi" ? "vieneu" : "kokoro";
-    const count = voicesFor(voices, language).filter((voice) => engineOf(voice) === engine).length;
-    // VoxCPM2 alone also makes the language readable, with no model of
-    // this line's to name; its voices are listed in their own rows.
-    if (count > 0) parts.push(text(language === "vi" ? "hub.local_vi" : "hub.local_en", { count }));
-  }
-  if (found.api > 0) parts.push(text("hub.api_voices", { count: found.api }));
-  return parts.length ? parts.join(" · ") : text("hub.how_to_read");
-}
+export { sourcesLine };
 
 export function ReadingSources({ models, voices, keysSet, onSaveKey, reading, translation }: SourcesProps) {
   const { status } = models;

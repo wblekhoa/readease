@@ -1,0 +1,387 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { setLanguage } from "../src/i18n.ts";
+import type { ModelStatus } from "../src/ui/readingSources.ts";
+import {
+  canSwitchBeforeRemove,
+  libraryHeading,
+  libraryName,
+  libraryOfJob,
+  librariesForLanguage,
+  libraryRows,
+  removeDialogCopy,
+  rowSubtitle,
+  voiceAfterRemoval,
+  voicesInUse,
+  type LibraryRow,
+  type VoiceUsage,
+} from "../src/ui/voiceLibrary.ts";
+import type { Voice } from "../src/ui/voiceShortlist.ts";
+
+const MB = 1_000_000;
+const VOX_BYTES = 3_225_463_910;
+
+const vieneu = (id: string, label = id): Voice => ({ id, label: `${label} — Nam · Nam`, languages: ["vi"] });
+const DUC_TRI = vieneu("Đức Trí");
+const NGOC_LINH = vieneu("Ngọc Linh");
+const ADAM = vieneu("Adam");
+const kokoro = (id: string, label: string): Voice => ({ id, label: `${label} — Nữ · Mỹ`, languages: ["en"], engine: "kokoro" });
+const HEART = kokoro("af_heart", "Heart");
+const MICHAEL = kokoro("am_michael", "Michael");
+const vox = (id: string, label: string): Voice => ({ id, label: `${label} — Nữ · Ấm áp`, languages: ["vi"], engine: "voxcpm" });
+const BAO = vox("voxcpm:bao-lam", "Bảo Lâm");
+const THU_HA = vox("voxcpm:thu-ha", "Thu Hà");
+const HONG = vox("voxcpm:hong", "Hồng");
+const MINH = vox("voxcpm:minh", "Minh");
+
+const VOX_OK = { ready: false, supported: true, runtime: true, weights_ready: false, voices: 14, installed: 0, download_bytes: 3_225_461_623 };
+const status = (extra: Partial<ModelStatus> = {}): ModelStatus => ({
+  ready: true,
+  precision: "fp32",
+  installed: { fp32: 626 * MB },
+  memory_bytes: 64 * 1024 ** 3,
+  english: { ready: true, installed: 335 * MB, download_bytes: 335 * MB },
+  voxcpm: { ...VOX_OK },
+  ...extra,
+});
+const rowsOf = (st: ModelStatus | null, voices: Voice[] = [], over: { job?: { target: string | null; build?: string | null } | null; removing?: string | null; busy?: boolean } = {}) =>
+  libraryRows({ status: st, voices, job: over.job ?? null, removing: (over.removing ?? null) as never, busy: over.busy ?? false });
+const row = (rows: LibraryRow[], id: string) => rows.find((r) => r.id === id)!;
+
+setLanguage("vi");
+
+// RE-VOICE-019: the four rows, in the spec's order.
+test("four libraries in a fixed order, nothing while the status is unknown", () => {
+  assert.deepEqual(rowsOf(null), []);
+  assert.deepEqual(rowsOf(status()).map((r) => r.id), ["vieneu-fp32", "vieneu-int8", "kokoro", "voxcpm"]);
+  // A build of the engine without Kokoro or VoxCPM2 lists the rest only.
+  assert.deepEqual(rowsOf(status({ english: undefined, voxcpm: undefined })).map((r) => r.id), ["vieneu-fp32", "vieneu-int8"]);
+});
+
+test("row: not downloaded offers Download, with the download size", () => {
+  const r = row(rowsOf(status()), "vieneu-int8");
+  assert.equal(r.state, "missing");
+  assert.equal(r.bytes, 330 * MB);
+  assert.equal(r.download, "download");
+  assert.equal(r.remove, false);
+  assert.equal(rowSubtitle(r), "330 MB");
+  const fp = row(rowsOf(status({ installed: {}, ready: false })), "vieneu-fp32");
+  assert.equal(fp.bytes, 625 * MB);
+  const v = row(rowsOf(status()), "voxcpm");
+  assert.equal(v.state, "missing");
+  assert.equal(v.voices, 14);
+  assert.equal(rowSubtitle(v), "14 giọng · 3,2 GB");
+});
+
+test("row: the voice count is the live catalogue, Kokoro's six otherwise, VieNeu's left out when unknown", () => {
+  const live = rowsOf(status(), [DUC_TRI, NGOC_LINH, ADAM, HEART, MICHAEL]);
+  assert.equal(row(live, "vieneu-fp32").voices, 3);
+  assert.equal(row(live, "kokoro").voices, 2);
+  const none = rowsOf(status({ ready: false, installed: {}, english: { ready: false, installed: 0, download_bytes: 335 * MB } }), []);
+  assert.equal(row(none, "vieneu-int8").voices, null);
+  assert.equal(row(none, "kokoro").voices, 6);
+  assert.equal(rowSubtitle(row(none, "kokoro")), "6 giọng · 335 MB");
+});
+
+test("row: downloaded shows the installed size, Remove, and no Download", () => {
+  const r = row(rowsOf(status(), [DUC_TRI]), "vieneu-fp32");
+  assert.equal(r.state, "ready");
+  assert.equal(r.bytes, 626 * MB);
+  assert.deepEqual([r.download, r.remove, r.use, r.inUse], [null, true, false, false]);
+  assert.equal(rowSubtitle(r), "1 giọng · 626 MB");
+});
+
+test("row: with both builds on disk the configured one says In use and the other can be used", () => {
+  const both = status({ installed: { fp32: 626 * MB, int8: 331 * MB } });
+  const rows = rowsOf(both, [DUC_TRI]);
+  assert.equal(row(rows, "vieneu-fp32").inUse, true);
+  assert.equal(rowSubtitle(row(rows, "vieneu-fp32")), "1 giọng · 626 MB · Đang dùng");
+  const spare = row(rows, "vieneu-int8");
+  assert.deepEqual([spare.inUse, spare.use, spare.remove, spare.download], [false, true, true, null]);
+  // Only one build on disk: nothing to say about which is in use.
+  assert.equal(row(rowsOf(status(), [DUC_TRI]), "vieneu-fp32").inUse, false);
+});
+
+test("row: a build on disk that is not the configured one can be used even when it stands alone", () => {
+  const alone = status({ precision: "int8", ready: false, installed: { fp32: 626 * MB } });
+  const r = row(rowsOf(alone), "vieneu-fp32");
+  assert.deepEqual([r.state, r.use, r.remove], ["ready", true, true]);
+});
+
+test("row: Kokoro partial resumes or is removed, and says how much is on this Mac", () => {
+  const partial = status({ english: { ready: false, installed: 328 * MB, download_bytes: 335 * MB } });
+  const r = row(rowsOf(partial), "kokoro");
+  assert.equal(r.state, "partial");
+  assert.deepEqual([r.download, r.remove], ["resume", true]);
+  assert.equal(rowSubtitle(r), "Tải chưa xong · 328 MB đã về máy");
+  // Under a megabyte is not on disk.
+  const stray = status({ english: { ready: false, installed: 900, download_bytes: 335 * MB } });
+  assert.deepEqual([row(rowsOf(stray), "kokoro").state, row(rowsOf(stray), "kokoro").remove], ["missing", false]);
+});
+
+test("row: VoxCPM2 follows the six checks of voxcpmRow", () => {
+  const ready = row(rowsOf(status({ voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } }), [BAO, THU_HA]), "voxcpm");
+  assert.deepEqual([ready.state, ready.remove, ready.download, ready.voices], ["ready", true, null, 2]);
+  const partial = row(rowsOf(status({ voxcpm: { ...VOX_OK, installed: 1_400 * MB } })), "voxcpm");
+  assert.deepEqual([partial.state, partial.download, partial.remove, partial.subtitle], ["partial", "resume", true, "partial"]);
+  assert.equal(rowSubtitle(partial), "Tải chưa xong · 1,4 GB đã về máy");
+});
+
+test("row: an unsupported Mac gets the reason, and Remove only for what is on disk", () => {
+  const none = row(rowsOf(status({ voxcpm: { ...VOX_OK, supported: false } })), "voxcpm");
+  assert.deepEqual([none.state, none.download, none.remove, none.subtitle], ["unsupported", null, false, "unsupported"]);
+  assert.equal(rowSubtitle(none), "Cần Mac chip Apple và 16 GB bộ nhớ");
+  const onDisk = row(rowsOf(status({ voxcpm: { ...VOX_OK, supported: false, installed: 3_000 * MB } })), "voxcpm");
+  assert.deepEqual([onDisk.state, onDisk.download, onDisk.remove], ["unsupported", null, true]);
+});
+
+test("row: a missing runtime says so after the meta, and Remove only for what is on disk", () => {
+  const none = row(rowsOf(status({ voxcpm: { ...VOX_OK, runtime: false } })), "voxcpm");
+  assert.deepEqual([none.state, none.download, none.remove], ["no_runtime", null, false]);
+  assert.equal(rowSubtitle(none), "14 giọng · 3,2 GB · Chưa có cho máy này");
+  assert.equal(row(rowsOf(status({ voxcpm: { ...VOX_OK, runtime: false, installed: 3_000 * MB } })), "voxcpm").remove, true);
+});
+
+test("row: the library being removed says so and offers nothing", () => {
+  const r = row(rowsOf(status({ voxcpm: { ...VOX_OK, ready: true, installed: VOX_BYTES } }), [], { removing: "voxcpm" }), "voxcpm");
+  assert.deepEqual([r.state, r.download, r.remove, r.cancel, r.use], ["removing", null, false, false, false]);
+  assert.equal(rowSubtitle(r), "Đang xóa…");
+  assert.equal(rowSubtitle(r, "Đang khởi động lại giọng đọc…"), "Đang khởi động lại giọng đọc…");
+});
+
+test("row: a download shows on its own row with Cancel, whatever the others say", () => {
+  const rows = rowsOf(status(), [], { job: { target: "voxcpm" } });
+  const r = row(rows, "voxcpm");
+  assert.deepEqual([r.state, r.cancel, r.download, r.remove], ["downloading", true, null, false]);
+  // The others are locked, not cancelled.
+  assert.equal(row(rows, "kokoro").disabled, true);
+  assert.equal(row(rows, "vieneu-int8").disabled, true);
+  // Cancel is the way out and stays pressable: `disabled` is for the other buttons.
+  assert.equal(r.disabled, true);
+});
+
+test("which row a download belongs to: the build it carries, else the configured one", () => {
+  const st = status({ precision: "fp32" });
+  assert.equal(libraryOfJob({ target: "voxcpm" }, st), "voxcpm");
+  assert.equal(libraryOfJob({ target: "en" }, st), "kokoro");
+  assert.equal(libraryOfJob({ target: "vi", build: "int8" }, st), "vieneu-int8");
+  assert.equal(libraryOfJob({ target: "vi" }, st), "vieneu-fp32");
+  assert.equal(libraryOfJob({ target: "translator" }, st), null);
+  assert.equal(libraryOfJob({ target: null }, st), null);
+  // `downloadVietnamese` switches the precision first, so the job's build wins over a stale status.
+  const row2 = row(rowsOf(st, [], { job: { target: "vi", build: "int8" } }), "vieneu-int8");
+  assert.equal(row2.state, "downloading");
+});
+
+test("every button is locked while a reading or an export runs", () => {
+  const rows = rowsOf(status({ voxcpm: { ...VOX_OK, ready: true, installed: VOX_BYTES } }), [], { busy: true });
+  assert.ok(rows.every((r) => r.disabled));
+  assert.ok(rowsOf(status()).every((r) => !r.disabled));
+});
+
+test("VieNeu Standard on an 8 GB Mac that is not downloaded is suggested", () => {
+  const small = status({ memory_bytes: 8 * 1024 ** 3 });
+  const r = row(rowsOf(small), "vieneu-int8");
+  assert.equal(r.subtitle, "low_memory");
+  assert.equal(r.download, "download");
+  assert.match(rowSubtitle(r), /8 GB/);
+  // Not on a 64 GB Mac, and not once it is downloaded.
+  assert.equal(row(rowsOf(status()), "vieneu-int8").subtitle, "meta");
+  const have = status({ memory_bytes: 8 * 1024 ** 3, installed: { fp32: 626 * MB, int8: 331 * MB } });
+  assert.equal(row(rowsOf(have), "vieneu-int8").subtitle, "meta");
+});
+
+test("the heading names the total on disk and hides it at zero", () => {
+  setLanguage("vi");
+  const full = status({ installed: { fp32: 626 * MB, int8: 331 * MB }, voxcpm: { ...VOX_OK, ready: true, installed: VOX_BYTES } });
+  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Thư viện giọng", used: "đang dùng 4,5 GB" });
+  const empty = status({ ready: false, installed: {}, english: { ready: false, installed: 0, download_bytes: 335 * MB } });
+  assert.deepEqual(libraryHeading(rowsOf(empty)), { title: "Thư viện giọng", used: null });
+  setLanguage("en");
+  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Voice libraries", used: "4.5 GB used" });
+  setLanguage("vi");
+});
+
+test("the rows' names", () => {
+  setLanguage("vi");
+  assert.deepEqual(["vieneu-fp32", "vieneu-int8", "kokoro", "voxcpm"].map((id) => libraryName(id as never)),
+    ["VieNeu Cao nhất", "VieNeu Tiêu chuẩn", "Kokoro", "VoxCPM2"]);
+  setLanguage("en");
+  assert.equal(libraryName("vieneu-fp32"), "VieNeu Highest");
+  setLanguage("vi");
+});
+
+test("a tab lists the libraries that have a voice for its language", () => {
+  assert.deepEqual(librariesForLanguage("vi", []), ["vieneu-fp32", "vieneu-int8", "voxcpm"]);
+  assert.deepEqual(librariesForLanguage("en", []), ["kokoro"]);
+  // VoxCPM2 follows what its listed voices declare.
+  assert.deepEqual(librariesForLanguage("en", [{ ...BAO, languages: ["vi", "en"] }]), ["kokoro", "voxcpm"]);
+});
+
+// RE-VOICE-020: what the dialog says and what it counts.
+const NO_USE: VoiceUsage = { selected: "", translation: null, favorites: [], books: [] };
+
+test("voicesInUse: selected, translation, books (most first), then favourites; unrelated voices left out", () => {
+  const voices = [BAO, THU_HA, HONG, MINH];
+  const usage: VoiceUsage = {
+    selected: HONG.id,
+    translation: THU_HA.id,
+    favorites: [MINH.id, BAO.id],
+    books: [{ voice_id: BAO.id }, { voice_id: BAO.id }, { voice_id: MINH.id }, { voice_id: "af_heart" }, { voice_id: null }, {}],
+  };
+  const found = voicesInUse(voices, usage);
+  assert.deepEqual(found.map((entry) => [entry.id, entry.reasons]), [
+    [HONG.id, ["selected"]],
+    [THU_HA.id, ["translation"]],
+    [BAO.id, ["books", "favorite"]],
+    [MINH.id, ["books", "favorite"]],
+  ]);
+  assert.equal(found[2].books, 2);
+  assert.equal(found[3].books, 1);
+  assert.deepEqual(voicesInUse(voices, NO_USE), []);
+  assert.deepEqual(voicesInUse([], usage), []);
+});
+
+test("voicesInUse: a voice that is selected and starred carries both reasons, in order", () => {
+  const found = voicesInUse([BAO], { ...NO_USE, selected: BAO.id, favorites: [BAO.id], translation: BAO.id });
+  assert.deepEqual(found[0].reasons, ["selected", "translation", "favorite"]);
+});
+
+const full = (extra: Partial<ModelStatus> = {}) => status({
+  ready: false, precision: null, installed: {},
+  english: { ready: false, installed: 0, download_bytes: 335 * MB },
+  voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES },
+  ...extra,
+});
+const withKokoro = () => full({ english: { ready: true, installed: 335 * MB, download_bytes: 335 * MB } });
+const copyOf = (id: string, st: ModelStatus, voices: Voice[], usage: VoiceUsage = NO_USE, keys: Record<string, boolean> = {}) =>
+  removeDialogCopy({ id: id as never, status: st, voices, keysSet: keys, usage });
+
+test("dialog: the title, the size freed, voices lost and the voices in use, with reasons", () => {
+  setLanguage("vi");
+  const usage: VoiceUsage = { selected: BAO.id, translation: null, favorites: [THU_HA.id], books: [{ voice_id: BAO.id }, { voice_id: BAO.id }] };
+  const copy = copyOf("voxcpm", withKokoro(), [BAO, THU_HA, HEART], usage);
+  assert.equal(copy.title, "Xóa VoxCPM2?");
+  assert.equal(copy.frees, "Trả lại 3,2 GB.");
+  assert.equal(copy.lost, "2 giọng sẽ không dùng được.");
+  assert.equal(copy.inUse, "Đang dùng: Bảo Lâm (giọng đang chọn, 2 cuốn sách), Thu Hà (yêu thích).");
+  assert.equal(copy.spare, null);
+  assert.equal(copy.last, null);
+  setLanguage("en");
+  const en = copyOf("voxcpm", withKokoro(), [BAO, THU_HA, HEART], usage);
+  assert.equal(en.title, "Remove VoxCPM2?");
+  assert.equal(en.frees, "Frees 3.2 GB.");
+  assert.equal(en.lost, "2 voices will no longer be available.");
+  assert.equal(en.inUse, "In use: Bảo Lâm (selected voice, 2 books), Thu Hà (favourite).");
+  setLanguage("vi");
+});
+
+test("dialog: the plural follows the count in English, a single voice and a single book", () => {
+  setLanguage("en");
+  const copy = copyOf("voxcpm", full(), [BAO], { ...NO_USE, books: [{ voice_id: BAO.id }] });
+  assert.equal(copy.lost, "1 voice will no longer be available.");
+  assert.equal(copy.inUse, "In use: Bảo Lâm (1 book).");
+  setLanguage("vi");
+  assert.equal(copyOf("voxcpm", full(), [BAO], { ...NO_USE, books: [{ voice_id: BAO.id }] }).inUse, "Đang dùng: Bảo Lâm (1 cuốn sách).");
+});
+
+test("dialog: the first three voices in use by name, the rest collapse into 'and N more'", () => {
+  const five = [BAO, THU_HA, HONG, MINH, vox("voxcpm:lan", "Lan")];
+  const usage: VoiceUsage = { ...NO_USE, favorites: five.map((v) => v.id) };
+  setLanguage("vi");
+  assert.equal(copyOf("voxcpm", full(), five, usage).inUse,
+    "Đang dùng: Bảo Lâm (yêu thích), Thu Hà (yêu thích), Hồng (yêu thích) và 2 giọng khác.");
+  setLanguage("en");
+  assert.equal(copyOf("voxcpm", full(), five, usage).inUse,
+    "In use: Bảo Lâm (favourite), Thu Hà (favourite), Hồng (favourite) and 2 more.");
+  setLanguage("vi");
+});
+
+test("dialog: removing the VieNeu build in use with the other on disk loses nothing and names the spare", () => {
+  const both = status({ installed: { fp32: 626 * MB, int8: 331 * MB } });
+  const usage: VoiceUsage = { ...NO_USE, selected: DUC_TRI.id };
+  setLanguage("vi");
+  const copy = copyOf("vieneu-fp32", both, [DUC_TRI, NGOC_LINH], usage);
+  assert.equal(copy.title, "Xóa VieNeu Cao nhất?");
+  assert.equal(copy.frees, "Trả lại 626 MB.");
+  assert.equal(copy.lost, null);
+  assert.equal(copy.inUse, null);
+  assert.equal(copy.spare, "Giọng VieNeu sẽ đọc bằng bản Tiêu chuẩn.");
+  assert.equal(copy.last, null);
+  setLanguage("en");
+  assert.equal(copyOf("vieneu-fp32", both, [DUC_TRI], usage).spare, "VieNeu voices will read with the Standard build.");
+  setLanguage("vi");
+});
+
+test("dialog: the last library says nothing can read until you download again", () => {
+  setLanguage("vi");
+  const copy = copyOf("voxcpm", full(), [BAO, THU_HA]);
+  assert.equal(copy.lost, "2 giọng sẽ không dùng được.");
+  assert.equal(copy.last, "Sau khi xóa, máy chưa đọc được gì cho tới khi tải lại.");
+  setLanguage("en");
+  assert.equal(copyOf("voxcpm", full(), [BAO]).last, "After this, nothing on this Mac can read until you download again.");
+  setLanguage("vi");
+});
+
+test("dialog: the last library line holds for VieNeu too, and a paid key or another library cancels it", () => {
+  const only = status({ english: { ready: false, installed: 0, download_bytes: 335 * MB }, voxcpm: { ...VOX_OK } });
+  assert.equal(copyOf("vieneu-fp32", only, [DUC_TRI]).last !== null, true);
+  // A paid voice that is listed reads on its own.
+  const alloy: Voice = { id: "openai:gpt-4o-mini-tts:alloy", label: "Alloy", languages: [] };
+  assert.equal(copyOf("vieneu-fp32", only, [DUC_TRI, alloy], NO_USE, { openai: true }).last, null);
+  // Kokoro is ready too: VieNeu is not the last.
+  assert.equal(copyOf("vieneu-fp32", status(), [DUC_TRI, HEART]).last, null);
+  // VoxCPM2 is ready beside it: VieNeu is not the last either.
+  const withVox = status({ english: { ready: false, installed: 0, download_bytes: 1 }, voxcpm: { ...VOX_OK, ready: true, installed: VOX_BYTES } });
+  assert.equal(copyOf("vieneu-fp32", withVox, [DUC_TRI, BAO]).last, null);
+});
+
+test("dialog: a partial download frees what is on disk, loses nothing, and never claims the last library", () => {
+  const partial = status({ ready: false, installed: {}, english: { ready: false, installed: 328 * MB, download_bytes: 335 * MB }, voxcpm: { ...VOX_OK } });
+  const copy = copyOf("kokoro", partial, []);
+  assert.equal(copy.title, "Xóa Kokoro?");
+  assert.equal(copy.frees, "Trả lại 328 MB.");
+  assert.equal(copy.lost, null);
+  assert.equal(copy.inUse, null);
+  assert.equal(copy.last, null);
+});
+
+test("when a remove may switch the build first: only with the other build on disk and the one in use named", () => {
+  const both = status({ installed: { fp32: 626 * MB, int8: 331 * MB } });
+  assert.equal(canSwitchBeforeRemove(both, "fp32"), "int8");
+  assert.equal(canSwitchBeforeRemove(both, "int8"), null, "the build not in use is just removed");
+  assert.equal(canSwitchBeforeRemove(status(), "fp32"), null, "no other build on disk: remove directly");
+  assert.equal(canSwitchBeforeRemove(status({ installed: { fp32: 626 * MB, int8: 900 } }), "fp32"), null, "a stray file is not a build");
+});
+
+// RE-VOICE-022: the voice after a removal.
+const SHORT = [DUC_TRI.id, NGOC_LINH.id, HEART.id, MICHAEL.id];
+test("voiceAfterRemoval keeps the voice when it is still listed", () => {
+  assert.equal(voiceAfterRemoval([DUC_TRI, HEART], SHORT, DUC_TRI.id, "vi", {}), DUC_TRI.id);
+});
+
+test("voiceAfterRemoval: the language's remembered voice, else a local one that fits it", () => {
+  const voices = [DUC_TRI, NGOC_LINH, HEART];
+  assert.equal(voiceAfterRemoval(voices, SHORT, BAO.id, "vi", { vi: NGOC_LINH.id }), NGOC_LINH.id);
+  assert.equal(voiceAfterRemoval(voices, [], BAO.id, "vi", {}), DUC_TRI.id);
+  // The shortlist narrows what is offered: a remembered voice outside it is not taken.
+  assert.equal(voiceAfterRemoval(voices, [DUC_TRI.id], BAO.id, "vi", { vi: NGOC_LINH.id }), DUC_TRI.id);
+  assert.equal(voiceAfterRemoval(voices, [NGOC_LINH.id], BAO.id, "vi", {}), NGOC_LINH.id);
+});
+
+test("voiceAfterRemoval: the other language when this one has nothing left", () => {
+  assert.equal(voiceAfterRemoval([HEART, MICHAEL], SHORT, BAO.id, "vi", { en: MICHAEL.id }), MICHAEL.id);
+  assert.equal(voiceAfterRemoval([HEART, MICHAEL], SHORT, BAO.id, "vi", {}), HEART.id);
+});
+
+test("voiceAfterRemoval never picks a paid voice, and is null when nothing can read", () => {
+  const paid: Voice = { id: "openai:gpt-4o-mini-tts:alloy", label: "Alloy", languages: [] };
+  assert.equal(voiceAfterRemoval([paid], [paid.id], BAO.id, "vi", {}), null);
+  assert.equal(voiceAfterRemoval([], [], BAO.id, "vi", {}), null);
+  assert.equal(voiceAfterRemoval([], [], "", "en", {}), null);
+});
+
+test("voiceAfterRemoval with no voice in use takes the first fitting one (a first download)", () => {
+  assert.equal(voiceAfterRemoval([DUC_TRI, HEART], [], "", "en", {}), HEART.id);
+});

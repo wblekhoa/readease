@@ -9,8 +9,17 @@
  * 15/09 any voice reads any text - it only says what fits, and suggests.
  * Pure, so the rules have tests without a shell.
  */
+import { text } from "../i18n.ts";
 import { isPaidVoice } from "./readingCost.ts";
-import { canSpeak, engineOf, vouchedFor, type Voice } from "./voiceShortlist.ts";
+import {
+  canSpeak,
+  ENGINE_NAMES,
+  engineOf,
+  isLocalEngine,
+  LOCAL_ENGINES,
+  vouchedFor,
+  type Voice,
+} from "./voiceShortlist.ts";
 
 export type Language = "vi" | "en";
 
@@ -163,6 +172,53 @@ export function readable(
     || voices.some((voice) => engineOf(voice) === "voxcpm" && canSpeak(voice, language));
   const api = voicesFor(voices, language).filter((voice) => isPaidVoice(voice.id)).length;
   return { local, api, keyed: Object.values(keysSet).some(Boolean) };
+}
+
+/** What reads a language, in one line: the local engines that have a voice
+ * for it and how many voices they bring, then the paid voices that fit, else
+ * the two ways to get one. Engines are named by what the catalogue lists, so
+ * a Mac with VoxCPM2 alone says VoxCPM2 (RE-VOICE-019). */
+export function sourcesLine(
+  language: Language,
+  status: ModelStatus | null,
+  voices: readonly Voice[],
+  keysSet: Record<string, boolean>,
+): string {
+  const found = readable(language, status, voices, keysSet);
+  const parts: string[] = [];
+  if (found.local) {
+    const local = voicesFor(voices, language).filter((voice) => isLocalEngine(engineOf(voice)));
+    const engines = LOCAL_ENGINES.filter((engine) => local.some((voice) => engineOf(voice) === engine));
+    // A model that is ready but has not listed its voices yet names nothing.
+    if (local.length > 0) {
+      parts.push(text("hub.local", {
+        engines: engines.map((engine) => ENGINE_NAMES[engine] ?? engine).join(", "),
+        count: local.length,
+      }));
+    }
+  }
+  if (found.api > 0) parts.push(text("hub.api_voices", { count: found.api }));
+  return parts.length ? parts.join(" · ") : text("hub.how_to_read");
+}
+
+/** The four libraries a Mac can hold, in the order the page lists them. */
+export type LibraryId = "vieneu-fp32" | "vieneu-int8" | "kokoro" | "voxcpm";
+export const LIBRARY_IDS: readonly LibraryId[] = ["vieneu-fp32", "vieneu-int8", "kokoro", "voxcpm"];
+
+/** Whether a library is reading-ready. A VieNeu build counts only while the
+ * engine is configured for it, so a precision switch moves readiness from
+ * one build to the other. */
+function libraryReady(status: ModelStatus, id: LibraryId): boolean {
+  if (id === "kokoro") return Boolean(status.english?.ready);
+  if (id === "voxcpm") return Boolean(status.voxcpm?.ready);
+  return status.ready && status.precision === id.slice("vieneu-".length);
+}
+
+/** The libraries that went from not ready to ready between two statuses;
+ * none when there is no earlier status (the first answer is not an arrival). */
+export function librariesJustReady(before: ModelStatus | null, after: ModelStatus | null): LibraryId[] {
+  if (!before || !after) return [];
+  return LIBRARY_IDS.filter((id) => !libraryReady(before, id) && libraryReady(after, id));
 }
 
 export function canRead(readable: Readable): boolean {

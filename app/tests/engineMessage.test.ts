@@ -109,3 +109,16 @@ test("câu 'bộ máy đọc đã dừng' tới được người đọc tiếng
   );
   setLanguage("vi");
 });
+
+// U3: the engine's own "<method> failed: " lead-in is wiring, not a sentence.
+test("the method name and 'failed' prefix of an engine error is dropped", () => {
+  setLanguage("vi");
+  assert.equal(
+    engineMessage("engine refused model.prepare: model.prepare failed: Không tải được."),
+    "Không tải được.",
+  );
+  assert.equal(runtime("model.remove_build failed: Không xóa được."), "Không xóa được.");
+  // A sentence that merely mentions "failed" is left alone.
+  assert.equal(runtime("Download failed: try again"), "Download failed: try again");
+  setLanguage("vi");
+});

@@ -73,7 +73,7 @@ export function useModels(): Models {
             ? text("model.cancelled")
             : event.payload.ok
               ? null
-              : event.payload.error ?? null,
+              : event.payload.error ? engineMessage(event.payload.error) : null,
         );
         refresh();
       },

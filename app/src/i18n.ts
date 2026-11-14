@@ -740,7 +740,7 @@ export const TEXT = {
     "Switching restarts the voice. A build that is not downloaded yet is fetched first.",
   ],
   "model.spare_remove": ["Xoá để lấy lại dung lượng", "Remove it to reclaim the space"],
-  "model.cancel": ["Huỷ tải", "Cancel download"],
+  "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
   "model.preparing": ["Đang tải giọng đọc…", "Downloading the voice…"],
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],
@@ -763,6 +763,35 @@ export const TEXT = {
   "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
   "model.voxcpm_no_runtime": ["Chưa có cho máy này", "Not available on this Mac yet"],
   "model.voxcpm_downloading": ["Đang tải giọng VoxCPM2…", "Downloading the VoxCPM2 voices…"],
+  "model.remove": ["Xóa", "Remove"],
+  "model.resume": ["Tải tiếp", "Resume"],
+  "model.partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
+  // RE-VOICE-019: one list of the libraries on this Mac, and the confirm before any Remove (RE-VOICE-020).
+  "voicelib.title": ["Thư viện giọng", "Voice libraries"],
+  "voicelib.used": ["đang dùng {size}", "{size} used"],
+  "voicelib.meta": ["{count} giọng · {size}", "{count} {count|voice|voices} · {size}"],
+  "voicelib.download": ["Tải", "Download"],
+  "voicelib.removing": ["Đang xóa…", "Removing…"],
+  "voicelib.busy": ["Chờ việc đang chạy xong", "Wait for the current task to finish"],
+  "voicelib.name_fp32": ["VieNeu Cao nhất", "VieNeu Highest"],
+  "voicelib.name_int8": ["VieNeu Tiêu chuẩn", "VieNeu Standard"],
+  "voicelib.build_fp32": ["Cao nhất", "Highest"],
+  "voicelib.build_int8": ["Tiêu chuẩn", "Standard"],
+  "voicelib.cancel": ["Hủy", "Cancel"],
+  "voicelib.remove_title": ["Xóa {name}?", "Remove {name}?"],
+  "voicelib.remove_frees": ["Trả lại {size}.", "Frees {size}."],
+  "voicelib.remove_lost": ["{count} giọng sẽ không dùng được.", "{count} {count|voice|voices} will no longer be available."],
+  "voicelib.remove_spare": ["Giọng VieNeu sẽ đọc bằng bản {build}.", "VieNeu voices will read with the {build} build."],
+  "voicelib.remove_in_use": ["Đang dùng: {voices}.", "In use: {voices}."],
+  "voicelib.remove_last": [
+    "Sau khi xóa, máy chưa đọc được gì cho tới khi tải lại.",
+    "After this, nothing on this Mac can read until you download again.",
+  ],
+  "voicelib.use_selected": ["giọng đang chọn", "selected voice"],
+  "voicelib.use_translation": ["giọng dịch", "translation voice"],
+  "voicelib.use_favorite": ["yêu thích", "favourite"],
+  "voicelib.use_books": ["{count} cuốn sách", "{count} {count|book|books}"],
+  "voicelib.use_more": ["và {count} giọng khác", "and {count} more"],
   "transfer.title": [
     "Xem trước rồi chuyển ghi chú sang bản kia",
     "Preview your notes, then move them to the other copy",
@@ -864,8 +893,7 @@ export const TEXT = {
   ],
   "hub.readable": ["Đọc được", "Can read"],
   "hub.unreadable": ["Chưa đọc được", "Cannot read yet"],
-  "hub.local_vi": ["Mô hình VieNeu trên máy · {count} giọng", "VieNeu model on this Mac · {count} {count|voice|voices}"],
-  "hub.local_en": ["Mô hình Kokoro trên máy · {count} giọng", "Kokoro model on this Mac · {count} {count|voice|voices}"],
+  "hub.local": ["{engines} trên máy · {count} giọng", "{engines} on this Mac · {count} {count|voice|voices}"],
   "hub.api_voices": ["API · {count} giọng", "API · {count} {count|voice|voices}"],
   "hub.how_to_read": ["Tải mô hình về máy, hoặc nhập khoá API bên dưới.", "Download a model, or add an API key below."],
   "hub.section_api": ["Giọng API", "API voices"],
@@ -1352,8 +1380,14 @@ const RUNTIME_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
  * so a transport failure never gets dressed up as an engine sentence. */
 const ENGINE_REFUSAL = /^engine refused [\w.]+: /;
 
+/** The engine's own lead-in to a failure it reports: `model.prepare failed: `.
+ * Dotted lowercase method names only, so a sentence that happens to contain
+ * "failed:" is never cut. */
+const ENGINE_FAILED = /^[a-z_]+(\.[a-z_]+)+ failed: /;
+
 /** One engine sentence, said in the language the interface is set to. */
 export function runtime(message: string): string {
+  message = message.replace(ENGINE_FAILED, "");
   if (currentLanguage() === "vi") return message;
   const exact = RUNTIME_EN[message];
   if (exact !== undefined) return exact;

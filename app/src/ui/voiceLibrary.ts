@@ -1,0 +1,350 @@
+/** The voice libraries on this Mac as one list, and what removing one costs.
+ *
+ * Four libraries - VieNeu Highest, VieNeu Standard, Kokoro, VoxCPM2 - each a
+ * row with a name, a count, a size and one button (RE-VOICE-019). Removing
+ * one always asks first, naming what is lost and what is in use
+ * (RE-VOICE-020), and the voice in use falls back to one that can still read
+ * (RE-VOICE-022). Pure: the rows, the sums and the sentences are decided
+ * here so they have tests without a shell; `VoiceLibrary.tsx` only draws them.
+ */
+import { text } from "../i18n.ts";
+import { formatSize } from "./format.ts";
+import { isPaidVoice } from "./readingCost.ts";
+import {
+  anythingReadable,
+  LIBRARY_IDS,
+  offeredFor,
+  ON_DISK_BYTES,
+  voiceForTab,
+  voxcpmRow,
+  type Language,
+  type LibraryId,
+  type ModelStatus,
+} from "./readingSources.ts";
+import { engineOf, tidyName, type Voice } from "./voiceShortlist.ts";
+
+/** At or under this much RAM, the Standard build is suggested to somebody
+ * on Highest: measured 08/10 at M1-like threads, Standard holds ~0.44 GB
+ * less (963 vs 1,402 MB) and reads as fast (RTF 0.116 vs 0.127). */
+export const LOW_MEMORY_BYTES = 8.5 * 1024 ** 3; // RE-VOICE-006
+
+/** What the two VieNeu builds weigh before they are downloaded. */
+const VIENEU_BYTES: Record<string, number> = { int8: 330_000_000, fp32: 625_000_000 };
+/** Kokoro's voices, for a row whose model has not listed them yet. */
+const KOKORO_VOICES = 6;
+
+export type RowState = "missing" | "downloading" | "partial" | "ready" | "unsupported" | "no_runtime" | "removing";
+/** Which sentence goes under the name. `progress` is drawn by the row itself. */
+export type RowSubtitle =
+  | "meta" | "meta_no_runtime" | "partial" | "unsupported" | "low_memory" | "removing" | "progress";
+
+export type LibraryRow = {
+  id: LibraryId;
+  state: RowState;
+  /** Bytes on disk, as the engine counts them. */
+  installed: number;
+  /** The size the row shows: what is on disk, else what the download weighs. */
+  bytes: number | null;
+  /** The voices it brings; null when nobody knows yet (VieNeu before its download). */
+  voices: number | null;
+  subtitle: RowSubtitle;
+  /** The configured VieNeu build while the other is on disk too. */
+  inUse: boolean;
+  download: "download" | "resume" | null;
+  cancel: boolean;
+  remove: boolean;
+  /** "Use this build" on a VieNeu build that is here and not configured. */
+  use: boolean;
+  /** Every button but Cancel is locked: a job, a reading, an export or a removal runs. */
+  disabled: boolean;
+};
+
+/** The download a row belongs to. `build` is carried by the job itself because
+ * the status still names the old precision while a switch is under way. */
+export type JobRef = { target: string | null; build?: string | null };
+
+export function libraryOfJob(job: JobRef | null, status: ModelStatus | null): LibraryId | null {
+  if (!job) return null;
+  if (job.target === "voxcpm") return "voxcpm";
+  if (job.target === "en") return "kokoro";
+  if (job.target === "vi") {
+    const build = job.build ?? status?.precision;
+    return build === "fp32" || build === "int8" ? (`vieneu-${build}` as LibraryId) : null;
+  }
+  return null;
+}
+
+const buildOf = (id: LibraryId): "fp32" | "int8" => (id === "vieneu-fp32" ? "fp32" : "int8");
+const otherBuild = (build: string): "fp32" | "int8" => (build === "fp32" ? "int8" : "fp32");
+const onDisk = (bytes: number | undefined) => (bytes ?? 0) >= ON_DISK_BYTES;
+const countOf = (voices: readonly Voice[], engine: string) =>
+  voices.filter((voice) => engineOf(voice) === engine).length;
+
+export function libraryEngine(id: LibraryId): "vieneu" | "kokoro" | "voxcpm" {
+  return id === "kokoro" ? "kokoro" : id === "voxcpm" ? "voxcpm" : "vieneu";
+}
+
+export function libraryName(id: LibraryId): string {
+  if (id === "kokoro") return "Kokoro";
+  if (id === "voxcpm") return "VoxCPM2";
+  return text(id === "vieneu-fp32" ? "voicelib.name_fp32" : "voicelib.name_int8");
+}
+
+/** The name of a VieNeu build alone, for "will read with the Standard build". */
+function buildName(build: string): string {
+  return text(build === "fp32" ? "voicelib.build_fp32" : "voicelib.build_int8");
+}
+
+export function libraryRows(input: {
+  status: ModelStatus | null;
+  voices: readonly Voice[];
+  job: JobRef | null;
+  /** The library being removed right now, if any. */
+  removing: LibraryId | null;
+  /** A reading or an export runs: nothing is fetched or removed under it. */
+  busy: boolean;
+}): LibraryRow[] {
+  const { status, voices, job, removing, busy } = input;
+  if (!status) return [];
+  const downloading = libraryOfJob(job, status);
+  const disabled = busy || job !== null || removing !== null;
+  const rows: LibraryRow[] = [];
+  for (const id of LIBRARY_IDS) {
+    const base = { id, cancel: false, use: false, inUse: false, disabled };
+    let row: LibraryRow;
+    if (id === "kokoro") {
+      const english = status.english;
+      if (!english) continue;
+      const here = onDisk(english.installed);
+      const state: RowState = english.ready ? "ready" : here ? "partial" : "missing";
+      row = {
+        ...base, state, installed: english.installed,
+        bytes: here ? english.installed : english.download_bytes,
+        voices: countOf(voices, "kokoro") || KOKORO_VOICES,
+        subtitle: state === "partial" ? "partial" : "meta",
+        download: state === "ready" ? null : state === "partial" ? "resume" : "download",
+        remove: state !== "missing",
+      };
+    } else if (id === "voxcpm") {
+      const voxcpm = status.voxcpm;
+      if (!voxcpm) continue;
+      const found = voxcpmRow(voxcpm);
+      const here = onDisk(voxcpm.installed);
+      row = {
+        ...base, state: found.state, installed: voxcpm.installed,
+        bytes: here ? voxcpm.installed : voxcpm.download_bytes,
+        voices: countOf(voices, "voxcpm") || voxcpm.voices || null,
+        subtitle: found.state === "partial" ? "partial"
+          : found.state === "unsupported" ? "unsupported"
+          : found.state === "no_runtime" ? "meta_no_runtime" : "meta",
+        download: !found.download ? null : found.state === "partial" ? "resume" : "download",
+        remove: found.remove,
+      };
+    } else {
+      const build = buildOf(id);
+      const installed = status.installed[build] ?? 0;
+      const here = onDisk(installed);
+      const configured = status.precision === build;
+      const suggested = !here && build === "int8" && status.precision === "fp32"
+        && typeof status.memory_bytes === "number" && status.memory_bytes <= LOW_MEMORY_BYTES;
+      row = {
+        ...base, state: here ? "ready" : "missing", installed,
+        bytes: here ? installed : VIENEU_BYTES[build],
+        voices: countOf(voices, "vieneu") || null,
+        subtitle: suggested ? "low_memory" : "meta",
+        inUse: here && configured && onDisk(status.installed[otherBuild(build)]),
+        download: here ? null : "download",
+        remove: here,
+        use: here && !configured,
+      };
+    }
+    if (removing === id) {
+      row = { ...row, state: "removing", subtitle: "removing", download: null, remove: false, use: false, cancel: false };
+    } else if (downloading === id) {
+      row = { ...row, state: "downloading", subtitle: "progress", download: null, remove: false, use: false, cancel: true };
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** The sentence under a row's name. `message` is what a removal in flight says
+ * ("restarting the voice") instead of the plain "removing". */
+export function rowSubtitle(row: LibraryRow, message?: string | null): string {
+  switch (row.subtitle) {
+    case "progress": return "";
+    case "removing": return message || text("voicelib.removing");
+    case "unsupported": return text("model.voxcpm_unsupported");
+    case "low_memory": return text("model.low_memory_hint");
+    case "partial": return text("model.partial", { size: formatSize(row.installed) ?? "" });
+    default: {
+      const size = formatSize(row.bytes) ?? "";
+      const meta = row.voices === null ? size : text("voicelib.meta", { count: row.voices, size });
+      if (row.subtitle === "meta_no_runtime") return `${meta} · ${text("model.voxcpm_no_runtime")}`;
+      return row.inUse ? `${meta} · ${text("model.in_use")}` : meta;
+    }
+  }
+}
+
+/** The heading: the section's name and, when anything is on disk, the total.
+ * The translator is not counted - it is not a voice. */
+export function libraryHeading(rows: readonly LibraryRow[]): { title: string; used: string | null } {
+  const total = rows.reduce((sum, row) => sum + (onDisk(row.installed) ? row.installed : 0), 0);
+  return {
+    title: text("voicelib.title"),
+    used: total > 0 ? text("voicelib.used", { size: formatSize(total) ?? "" }) : null,
+  };
+}
+
+/** The libraries with a voice for a language: VieNeu is Vietnamese, Kokoro
+ * English, VoxCPM2 whatever its listed voices declare (Vietnamese until it is
+ * listed). Used by the settings panel's empty tab. */
+export function librariesForLanguage(language: Language, voices: readonly Voice[]): LibraryId[] {
+  const declared = voices.filter((voice) => engineOf(voice) === "voxcpm")
+    .flatMap((voice) => voice.languages ?? [])
+    .map((tag) => tag.toLowerCase().split("-")[0]);
+  const voxcpm = declared.length ? declared.includes(language) : language === "vi";
+  return LIBRARY_IDS.filter((id) =>
+    id === "kokoro" ? language === "en" : id === "voxcpm" ? voxcpm : language === "vi");
+}
+
+/** Removing the VieNeu build the engine is configured for: the other build
+ * has to take over first (set precision, restart), and only if it is whole on
+ * disk. Returns that other build, or null when the removal is a plain one. A
+ * file under a megabyte is not a build. The caller re-reads the status after
+ * the restart and removes only if the other build came up ready. */
+export function canSwitchBeforeRemove(status: ModelStatus, build: string): "fp32" | "int8" | null {
+  if (status.precision !== build) return null;
+  const other = otherBuild(build);
+  return onDisk(status.installed[other]) ? other : null;
+}
+
+/** Why a voice is in use. */
+export type UseReason = "selected" | "translation" | "favorite" | "books";
+
+export type VoiceUsage = {
+  /** The voice chosen for reading. */
+  selected: string;
+  /** The voice translation reads with, when translation is on. */
+  translation: string | null;
+  favorites: readonly string[];
+  /** The shelf: each book carries the voice that last read it. */
+  books: readonly { voice_id?: string | null }[];
+};
+
+export type VoiceInUse = { id: string; name: string; reasons: UseReason[]; books: number };
+
+const REASON_RANK: Record<UseReason, number> = { selected: 0, translation: 1, books: 2, favorite: 3 };
+
+/** The voices of one library that something depends on, most important first:
+ * the selected voice, the translation voice, books (most first), favourites. */
+export function voicesInUse(libraryVoices: readonly Voice[], usage: VoiceUsage): VoiceInUse[] {
+  const found: VoiceInUse[] = [];
+  for (const voice of libraryVoices) {
+    const books = usage.books.filter((book) => book.voice_id === voice.id).length;
+    const reasons: UseReason[] = [];
+    if (usage.selected === voice.id) reasons.push("selected");
+    if (usage.translation === voice.id) reasons.push("translation");
+    if (books > 0) reasons.push("books");
+    if (usage.favorites.includes(voice.id)) reasons.push("favorite");
+    if (reasons.length) found.push({ id: voice.id, name: tidyName(voice.label) || voice.id, reasons, books });
+  }
+  // Array.prototype.sort is stable, so equal entries keep the catalogue's order.
+  return found.sort((a, b) =>
+    REASON_RANK[a.reasons[0]] - REASON_RANK[b.reasons[0]] || b.books - a.books);
+}
+
+const REASON_KEY = {
+  selected: "voicelib.use_selected",
+  translation: "voicelib.use_translation",
+  favorite: "voicelib.use_favorite",
+  books: "voicelib.use_books",
+} as const;
+
+/** "Bảo Lâm (giọng đang chọn, 2 cuốn sách), Thu Hà (yêu thích) và 2 giọng khác":
+ * the first three by name with their reasons, the rest counted. */
+function inUseLine(entries: readonly VoiceInUse[]): string {
+  const shown = entries.slice(0, 3).map((entry) =>
+    `${entry.name} (${entry.reasons.map((reason) => text(REASON_KEY[reason], { count: entry.books })).join(", ")})`);
+  const more = entries.length - 3;
+  const list = shown.join(", ");
+  return more > 0 ? `${list} ${text("voicelib.use_more", { count: more })}` : list;
+}
+
+export type RemoveCopy = {
+  title: string;
+  frees: string;
+  /** Each of these is null when the line does not apply. */
+  lost: string | null;
+  spare: string | null;
+  inUse: string | null;
+  last: string | null;
+};
+
+/** What the confirm dialog says for one library. */
+export function removeDialogCopy(input: {
+  id: LibraryId;
+  status: ModelStatus;
+  voices: readonly Voice[];
+  keysSet: Record<string, boolean>;
+  usage: VoiceUsage;
+}): RemoveCopy {
+  const { id, status, voices, keysSet, usage } = input;
+  const row = libraryRows({ status, voices, job: null, removing: null, busy: false }).find((r) => r.id === id);
+  const engine = libraryEngine(id);
+  const own = voices.filter((voice) => engineOf(voice) === engine);
+  // Another VieNeu build on disk keeps the voices reading, so nothing is lost.
+  const spareBuild = engine === "vieneu" && onDisk(status.installed[otherBuild(buildOf(id))])
+    ? otherBuild(buildOf(id)) : null;
+  const lostVoices = spareBuild ? [] : own;
+  const after = statusWithout(status, id, spareBuild !== null);
+  const left = voices.filter((voice) => !lostVoices.includes(voice));
+  const last = anythingReadable(status, voices, keysSet) && !anythingReadable(after, left, keysSet);
+  const inUse = lostVoices.length ? voicesInUse(lostVoices, usage) : [];
+  return {
+    title: text("voicelib.remove_title", { name: libraryName(id) }),
+    frees: text("voicelib.remove_frees", { size: formatSize(row?.installed ?? 0) ?? "" }),
+    lost: lostVoices.length ? text("voicelib.remove_lost", { count: lostVoices.length }) : null,
+    spare: spareBuild ? text("voicelib.remove_spare", { build: buildName(spareBuild) }) : null,
+    inUse: inUse.length ? text("voicelib.remove_in_use", { voices: inUseLine(inUse) }) : null,
+    last: last ? text("voicelib.remove_last") : null,
+  };
+}
+
+/** The status as it would stand with one library gone: its ready flag drops
+ * along with its bytes, so "can anything still read" asks the right question. */
+function statusWithout(status: ModelStatus, id: LibraryId, spareStays: boolean): ModelStatus {
+  if (id === "kokoro") {
+    return status.english ? { ...status, english: { ...status.english, ready: false, installed: 0 } } : status;
+  }
+  if (id === "voxcpm") {
+    return status.voxcpm ? { ...status, voxcpm: { ...status.voxcpm, ready: false, weights_ready: false, installed: 0 } } : status;
+  }
+  if (spareStays) return status;
+  const installed = { ...status.installed };
+  delete installed[buildOf(id)];
+  return { ...status, ready: false, installed };
+}
+
+/** The voice to read with after a removal changed the catalogue.
+ *
+ * The voice in use stays while it is still listed. Otherwise, in this order:
+ * the language's remembered voice or first local voice offered for it, then
+ * the same for the other language; never a paid voice, which would spend
+ * money nobody chose to spend. Null when nothing local can read: Read is
+ * then disabled and the page offers a download on every row. */
+export function voiceAfterRemoval(
+  voices: readonly Voice[],
+  shortlist: readonly string[],
+  current: string,
+  language: Language,
+  remembered: Readonly<Record<string, string | undefined>>,
+): string | null {
+  if (current && voices.some((voice) => voice.id === current)) return current;
+  for (const tab of [language, language === "vi" ? "en" : "vi"] as const) {
+    const local = offeredFor(voices, shortlist, current, tab).filter((voice) => !isPaidVoice(voice.id));
+    const wanted = voiceForTab(remembered[tab], local);
+    if (wanted) return wanted;
+  }
+  return null;
+}
