@@ -94,7 +94,7 @@ export function TranslationSources({ settings, summary, onOpenSettings, disabled
             : text("hub.translator_hint")}
           trailing={<>
             {chosen === "readease" && own.ready && <span className="text-xs text-ink-mute">{text("model.in_use")}</span>}
-            {!own.ready && <Button variant="primary" size="sm" disabled={busy} onClick={() => void models.downloadTranslator()}>{text("model.download")}</Button>}
+            {!own.ready && <Button size="sm" disabled={busy} onClick={() => void models.downloadTranslator()}>{text("model.download")}</Button>}
             {(own.ready || own.installed > 0) && <Button size="sm" disabled={busy} aria-label={`${text("model.remove")} ${text("hub.translator_name")}`} onClick={(event) => onRemove(event.currentTarget)}>{text("model.remove")}</Button>}
           </>}
         />

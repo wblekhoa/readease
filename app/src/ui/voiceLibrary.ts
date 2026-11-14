@@ -178,7 +178,7 @@ export function rowSubtitle(row: LibraryRow, message?: string | null): string {
     case "progress": return "";
     case "removing": return message || text("voicelib.removing");
     case "unsupported": return text("model.voxcpm_unsupported");
-    case "low_memory": return text("model.low_memory_hint");
+    case "low_memory": return `${formatSize(row.bytes) ?? ""} · ${text("model.low_memory_hint")}`;
     case "partial": return text("model.partial", { size: formatSize(row.installed) ?? "" });
     default: {
       const size = formatSize(row.bytes) ?? "";

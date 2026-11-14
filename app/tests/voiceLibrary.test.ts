@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { setLanguage } from "../src/i18n.ts";
@@ -188,7 +189,13 @@ test("VieNeu Standard on an 8 GB Mac that is not downloaded is suggested", () =>
   const r = row(rowsOf(small), "vieneu-int8");
   assert.equal(r.subtitle, "low_memory");
   assert.equal(r.download, "download");
-  assert.match(rowSubtitle(r), /8 GB/);
+  // The size stays, then a short reason (no voice count).
+  setLanguage("vi");
+  assert.equal(rowSubtitle(r), "330 MB · Hợp máy 8 GB");
+  assert.equal(rowSubtitle(row(rowsOf(small, [DUC_TRI, NGOC_LINH]), "vieneu-int8")), "330 MB · Hợp máy 8 GB");
+  setLanguage("en");
+  assert.equal(rowSubtitle(r), "330 MB · Suits 8 GB Macs");
+  setLanguage("vi");
   // Not on a 64 GB Mac, and not once it is downloaded.
   assert.equal(row(rowsOf(status()), "vieneu-int8").subtitle, "meta");
   const have = status({ memory_bytes: 8 * 1024 ** 3, installed: { fp32: 626 * MB, int8: 331 * MB } });
@@ -198,11 +205,11 @@ test("VieNeu Standard on an 8 GB Mac that is not downloaded is suggested", () =>
 test("the heading names the total on disk and hides it at zero", () => {
   setLanguage("vi");
   const full = status({ installed: { fp32: 626 * MB, int8: 331 * MB }, voxcpm: { ...VOX_OK, ready: true, installed: VOX_BYTES } });
-  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Thư viện giọng", used: "đang dùng 4,5 GB" });
+  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Thư viện giọng", used: "4,5 GB trên máy" });
   const empty = status({ ready: false, installed: {}, english: { ready: false, installed: 0, download_bytes: 335 * MB } });
   assert.deepEqual(libraryHeading(rowsOf(empty)), { title: "Thư viện giọng", used: null });
   setLanguage("en");
-  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Voice libraries", used: "4.5 GB used" });
+  assert.deepEqual(libraryHeading(rowsOf(full)), { title: "Voice libraries", used: "4.5 GB on this Mac" });
   setLanguage("vi");
 });
 
@@ -459,4 +466,14 @@ test("dialog: the translator's confirm names it and the size it frees, and nothi
   assert.equal(translatorRemoveCopy(st).title, "Remove ReadEase translator?");
   assert.equal(translatorRemoveCopy(st).frees, "Frees 1.1 GB.");
   setLanguage("vi");
+});
+
+// The mock lists every VoxCPM2 voice the engine has, so the pages show a real-size library.
+test("the mock lists the 14 VoxCPM2 voices with their names, the featured pair included", () => {
+  const source = readFileSync(new URL("../src/dev/mockTauri.ts", import.meta.url), "utf8");
+  const block = source.slice(source.indexOf("const VOXCPM_VOICES"), source.indexOf("];", source.indexOf("const VOXCPM_VOICES")));
+  const ids = [...block.matchAll(/id: "(voxcpm:[a-z-]+)"/g)].map((m) => m[1]);
+  assert.equal(ids.length, 14);
+  assert.equal(new Set(ids).size, 14);
+  assert.ok(ids.includes(BAO.id) && ids.includes(THU_HA.id));
 });

@@ -12,7 +12,20 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
-## 2026-11-14 · The VoxCPM2 runtime is downloaded as one pinned archive (lane 6a, engine side)
+## 2026-11-14 · Voice library fixes after review: one accent, stored ids kept, a rollback, the translator asks
+- **Context**: an independent review of the one voice library found that removing a library dropped its stored
+  quick-picker ids, that a failed switch before removing the VieNeu build in use was not rolled back, and that the
+  translator was removed with no confirm.
+- **Decision**: featured voices are added from the model status (a library's engine going from not ready to ready),
+  and no stored id is dropped; the switch needs a spare build whole by its bytes (`model.status` marks only the
+  configured build ready, so nine tenths of the download size counts as whole) and, when any step fails, the precision
+  is set back, the engine restarted and nothing removed; the translator gets the same confirm. Row Download and
+  Resume are neutral so a screen keeps one accent (this overrides the spec's "primary" row button).
+- **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/modelRemoval.test.ts`; REQ RE-VOICE-019 to RE-VOICE-021,
+  RE-PLAY-031.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · The VoxCPM2 runtime is downloaded as one pinned archive (engine side)
 - **Context**: the runtime (about 420 MB, 87 MB as `tar.xz`) was hand-installed only, so the voices could not ship; the
   plan (readease-completion, phase 6) picks a separate prerelease tag on the public repo, signed and notarized.
 - **Decision (owner forms 1 and 4)**: each app version pins exactly one runtime (version, SHA-256, sizes in
@@ -25,7 +38,7 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
 - **Evidence**: `tests/speech/test_voxcpm_runtime.py`, `tests/native/test_voxcpm_server.py`; REQ RE-VOICE-023.
 - **Reversal**: empty the pin; a new entry here.
 
-## 2026-11-14 · One voice library, and Remove always asks (lane Ub)
+## 2026-11-14 · One voice library, and Remove always asks
 - **Context**: Voices & models had a block per language with a row per model; the owner asked why one cannot see every
   voice library and its size in one place, and what happens to voices in use when a library is removed.
 - **Decision (AI defaults except the quick-picker pairs, which the owner chose)**: one list of four rows with the total
@@ -35,7 +48,7 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
 - **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/voiceShortlist.test.ts`; REQ RE-VOICE-019 to RE-VOICE-022.
 - **Reversal**: a new entry here; the pairs are one table (`FEATURED` in `app/src/ui/voiceShortlist.ts`).
 
-## 2026-11-14 · VoxCPM2 number readings for phones, amounts, ranges and speller failure (lane D2)
+## 2026-11-14 · VoxCPM2 number readings for phones, amounts, ranges and speller failure
 - **Decision (AI defaults, not owner-confirmed)**: a speller failure is logged on stderr and every digit read digit by digit, never sent raw; a phone number is 2-4-digit groups led by "0" with 9-11 digits in all; spaced thousands need two or more groups of three and no "+" in front ("2 500" stays two numbers); a hyphen or en dash between numbers or clocks is "đến"/"to", except after a letter ("Q1-2025") or in a falling pair ("2-1"), which keep it; an English ISO date reads "November fourteenth twenty twenty-six". Evidence: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Reversal: a new entry here.
 
 ## 2026-11-14 · VoxCPM2 numbers are spelled before its runtime, with sea_g2p declared

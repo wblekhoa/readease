@@ -93,7 +93,6 @@ function LibraryRowView({
           )}
           {row.download && (
             <Button
-              variant="primary"
               size="sm"
               aria-label={`${text(row.download === "resume" ? "model.resume" : "voicelib.download")} ${name}`}
               onClick={start}

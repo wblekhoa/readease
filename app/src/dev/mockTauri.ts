@@ -660,11 +660,24 @@ const ENGLISH_VOICES = [
   { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
 ];
 
-/* Two of the VoxCPM2 voices, listed only while `MODEL.voxcpm` is ready -
- * as the engine lists them - so Remove takes them out of the list here too. */
+/* The fourteen VoxCPM2 voices, as the engine names them (voxcpm/voices.py),
+ * listed only while `MODEL.voxcpm` is ready - as the engine lists them - so
+ * Remove takes them out of the list here too. */
 const VOXCPM_VOICES = [
   { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:ong-khang", label: "Ông Khang — Nam · Ông cụ kể chuyện", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:hoang-nam", label: "Hoàng Nam — Nam · Phát thanh viên", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:gia-phong", label: "Gia Phong — Nam · Trầm, bí ẩn", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:khai-minh", label: "Khải Minh — Nam · Trẻ, trầm tĩnh", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:tan-loc", label: "Tấn Lộc — Nam · Giọng miền Nam", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:minh-khoi", label: "Minh Khôi — Nam · Trẻ, hài hước", languages: ["vi"], gender: "male", engine: "voxcpm" },
   { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ba-lan", label: "Bà Lan — Nữ · Bà kể chuyện", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:thanh-van", label: "Thanh Vân — Nữ · Phát thanh viên", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ngoc-tram", label: "Ngọc Trâm — Nữ · Trầm, bí ẩn", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:hoai-thuong", label: "Hoài Thương — Nữ · Trẻ, dịu dàng", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:diem-my", label: "Diễm My — Nữ · Giọng miền Nam", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ha-vy", label: "Hạ Vy — Nữ · Trẻ, vui tươi", languages: ["vi"], gender: "female", engine: "voxcpm" },
 ];
 
 /* A reading that actually runs.

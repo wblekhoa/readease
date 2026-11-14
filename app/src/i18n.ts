@@ -727,10 +727,8 @@ export const TEXT = {
      the models rather than the quality of one of them. The sentences that
      send somebody here ("Cài đặt › Mô hình đọc") name it the same way. */
   "model.in_use": ["Đang dùng", "In use"],
-  "model.low_memory_hint": [
-    "Gợi ý cho máy 8 GB: nhẹ hơn khoảng 0,4 GB RAM, đọc nhanh như nhau",
-    "Suggested for 8 GB Macs: about 0.4 GB lighter, reads just as fast",
-  ],
+  // After the size on the Standard row of an 8 GB Mac: about 0.4 GB lighter, reads as fast.
+  "model.low_memory_hint": ["Hợp máy 8 GB", "Suits 8 GB Macs"],
   "model.use_build": ["Dùng bản này", "Use this build"],
   "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
@@ -738,7 +736,7 @@ export const TEXT = {
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],
   /* Two models, one per language, each downloaded on request: the settings
      row is where somebody chooses which languages this Mac reads. */
-  "model.download": ["Tải về", "Download"],
+  "model.download": ["Tải", "Download"],
   "model.english_downloading": ["Đang tải giọng đọc tiếng Anh…", "Downloading the English voice…"],
   // The VoxCPM2 voices' own section: fourteen voices, both languages.
   "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
@@ -749,7 +747,7 @@ export const TEXT = {
   "model.partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
   // RE-VOICE-019: one list of the libraries on this Mac, and the confirm before any Remove (RE-VOICE-020).
   "voicelib.title": ["Thư viện giọng", "Voice libraries"],
-  "voicelib.used": ["đang dùng {size}", "{size} used"],
+  "voicelib.used": ["{size} trên máy", "{size} on this Mac"],
   "voicelib.meta": ["{count} giọng · {size}", "{count} {count|voice|voices} · {size}"],
   "voicelib.download": ["Tải", "Download"],
   "voicelib.removing": ["Đang xóa…", "Removing…"],

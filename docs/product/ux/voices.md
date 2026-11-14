@@ -36,21 +36,28 @@ relations:
 - **First run** lists what this Mac can read with, the same four library rows as Voices & models, each with its size and
   **Download**. **Start reading** is always available and opens the Read home. The screen shows on launch only while
   nothing at all can read.
-- **Voices & models** (home screen button and the gear in the control bar) opens with **Thư viện giọng · 4,0 GB**: one
-  list, four rows (VieNeu Standard, VieNeu Highest, Kokoro, VoxCPM2), the total on disk in the heading. Under each
-  name one line: voices and size. A row is not downloaded (**Tải về**), downloading (progress and **Hủy tải** on that
-  row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use also **Dùng bản này**; the one in use says
-  "Đang dùng" when the other is on disk), or without a button and with the reason when this Mac cannot run it. On a Mac
-  with 8 GB of memory or less the Standard build is suggested. Buttons are disabled, with the reason as their title,
-  while a download, a removal, a reading or an export runs.
+- **Voices & models** (home screen button and the gear in the control bar) opens with **Thư viện giọng · 4,0 GB trên
+  máy** (English: "4.0 GB on this Mac"): one list, four rows (VieNeu Highest, VieNeu Standard, Kokoro, VoxCPM2), the
+  total on disk in the heading. Under each name one line: voices and size. A row is not downloaded (**Tải**),
+  downloading (progress and **Hủy tải** on that row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use
+  also **Dùng bản này**; the one in use says "Đang dùng" when the other is on disk), or without a button and with the
+  reason when this Mac cannot run it. Every row button is neutral: the accent stays for one action per screen
+  (**Bắt đầu đọc** on the first run). On a Mac with 8 GB of memory or less the Standard row reads "330 MB · Hợp máy
+  8 GB" ("330 MB · Suits 8 GB Macs"). Buttons are disabled, with the reason as their title, while a download, a
+  removal, a reading or an export runs.
 - **Remove always asks.** The dialog names the library, what it frees, how many voices go, and which of them are in use
   (the chosen voice, the translation voice, books last read by it, favourites) - the first three by name, the rest
   counted. Removing the VieNeu build in use switches to the other build first and says nothing is lost; the last way
-  to read says nothing can read until a download. **Hủy** is focused and Escape cancels; **Xóa** is the danger button.
+  to read says nothing can read until a download. **Hủy** is focused and Escape cancels, and either puts the focus back
+  on the **Xóa** that opened the dialog; **Xóa** is the danger button. When the switch to the other build fails, or the
+  engine removes nothing, one line says nothing was removed.
   After a removal the voice in use falls back to another local voice of the language, then of the other language, and
   never to a paid one; with none, Read is disabled and every row offers a download.
 - **Featured voices**: a library that arrives adds its featured pair to the quick picker once (VoxCPM2 Bảo Lâm and Thu
-  Hà, VieNeu Đức Trí and Ngọc Linh, Kokoro Heart and Michael).
+  Hà, VieNeu Đức Trí and Ngọc Linh, Kokoro Heart and Michael). Removing a library takes nothing off the stored list:
+  its voices are hidden and come back with a download.
+- **ReadEase translator** (Translation group): **Tải** while not downloaded, **Xóa** once here; Xóa opens the same
+  confirm ("Xóa Bộ dịch ReadEase?", the space it frees, **Hủy** / **Xóa**).
 - The settings panel's empty language tab shows the library rows for that language only: the English tab has no
   VoxCPM2 group and no empty heading while its voices declare Vietnamese only.
 - **Language first, then voice**: the voice panel asks which language you read in, then shows that language's voices.
@@ -105,6 +112,7 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+- 2026-11-14: RE-VOICE-019/020/021, RE-PLAY-031 - row buttons neutral (one accent per screen), **Tải** for the translator, "330 MB · Hợp máy 8 GB" on the 8 GB row, "{size} trên máy" in the heading, a confirm before the translator goes, focus back on Xóa after Hủy, the mock lists all 14 VoxCPM2 voices.
 - 2026-11-14: RE-VOICE-019/020/021/022 - one voice library list with the total, a confirm dialog before every Remove, featured voices on the quick picker, a voice fallback after a removal.
 - 2026-11-14: RE-VOICE-017 - a VoxCPM2 row in Voices & models (Download / Remove; the runtime stays).
 - 2026-10-20: RE-PLAY-031 - Translation group leads with "ReadEase translator · 1.1 GB" (Download / In use / Remove, progress in the shared download bar); the summary says "Automatic · using ReadEase/Apple Translation".
