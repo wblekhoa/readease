@@ -31,6 +31,10 @@ class VoxcpmVoice:
     trait: str
     gender: str
     gain_db: float
+    #: The languages this voice reads. Each was designed and cloned from a
+    #: Vietnamese clip, so all fourteen say "vi" only; a voice that is
+    #: verified in English declares ("en",) or both.
+    languages: tuple[str, ...] = ("vi",)
 
     @property
     def id(self) -> str:

@@ -414,22 +414,24 @@ class VieNeuSpeechEngine:
         return sizes
 
     def remove_build(self, precision: str) -> bool:
-        """Delete a downloaded build that is not the one in use.
+        """Delete a downloaded build, the one in use included.
 
         Deleting model files has broken a working install here before, so this
-        refuses everything except one known folder of one known other build,
-        and never the one this engine reads from.
+        refuses everything except one known folder of one known build. The
+        build in use goes only because the reader confirmed it: the loaded SDK
+        is dropped first, so nothing keeps reading files that are gone, and a
+        later reading finds no model and says so.
         """
 
         if precision not in PRECISIONS:
             raise ValueError(f"unknown precision: {precision!r}")
-        if precision == self._precision:
-            raise ValueError("refusing to remove the build in use")
         directory = self._model_root / PRECISIONS[precision]
         # Belt and braces: the path must be exactly where that build lives.
         if directory.parent != self._model_root or directory.is_symlink():
             raise ValueError("refusing to remove an unexpected path")
         with self._lock:
+            if precision == self._precision:
+                self._sdk = None
             try:
                 shutil.rmtree(directory)
             except FileNotFoundError:

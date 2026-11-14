@@ -2428,6 +2428,34 @@ class ProtocolTests(unittest.TestCase):
             self.assertTrue(replies[0]["ok"])
             self.assertEqual(replies[0]["result"], {"media_type": None, "data": None})
 
+    def test_the_shelf_says_which_voice_last_read_each_book(self) -> None:
+        """RE-VOICE-019: the voice library names the books a voice has read;
+        a book nobody started has none."""
+        from vieneu_reader.storage.repository import LibraryRepository, Progress
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = LibraryRepository(root / "reader.sqlite3")
+            self.addCleanup(repository.close)
+            book = build_book([("Một", [("Một.", "paragraph")])])
+            source = root / "book.epub"
+            source.write_bytes(b"fixture")
+            repository.add_book(book, source)
+
+            fresh = run_server([{"id": 1, "method": "library.list"}], FakeEngine(),
+                               repository=repository)
+            repository.save_progress(Progress(
+                book_id=BOOK_ID, segment_id=book.chapters[0].segments[0].id,
+                playback_rate=1.0, voice_id="voxcpm:thu-ha",
+            ))
+            read = run_server([{"id": 1, "method": "library.list"}], FakeEngine(),
+                              repository=repository)
+
+        self.assertIsNone(fresh[0]["result"]["books"][0]["voice_id"])
+        self.assertEqual(read[0]["result"]["books"][0]["voice_id"], "voxcpm:thu-ha")
+
     def test_a_damaged_book_keeps_its_place_on_the_shelf_marked(self) -> None:
         """One row the engine cannot decode is listed as damaged, beside the
         healthy book; its cover is the ordinary "none"; removing it works.
@@ -2479,6 +2507,7 @@ class ProtocolTests(unittest.TestCase):
             self.assertGreater(broken["size_bytes"], 0)
             self.assertRegex(broken["imported_at"], r"^\d{4}-\d{2}-\d{2}")
             self.assertIsNone(broken["listened_at"])
+            self.assertIsNone(broken["voice_id"])
             self.assertTrue(replies[1]["ok"], replies[1])
             self.assertEqual(replies[1]["result"], {"media_type": None, "data": None})
             self.assertTrue(replies[2]["ok"], replies[2])

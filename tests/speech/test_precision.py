@@ -212,12 +212,20 @@ class RemovingAnUnusedBuildTests(unittest.TestCase):
         self.assertTrue((self.codec / "keep-me").exists())
 
     # RE-VOICE-003
-    def test_the_build_in_use_is_refused(self):
-        """Removing what the app is reading with would break a working install."""
-        with self.assertRaises(ValueError):
-            self.engine("fp32").remove_build("fp32")
+    def test_the_build_in_use_can_be_removed_and_is_released(self):
+        """The reader may remove the build in use after confirming; the loaded
+        SDK is dropped first, so nothing keeps reading files that are gone."""
+        engine = self.engine("fp32")
+        engine._sdk = object()
 
-        self.assertTrue((self.root / "onnx_update").exists())
+        removed = engine.remove_build("fp32")
+
+        self.assertTrue(removed)
+        self.assertIsNone(engine._sdk)
+        self.assertFalse((self.root / "onnx_update").exists())
+        # The other build and the codec stay.
+        self.assertTrue((self.root / "onnx_int8").exists())
+        self.assertTrue((self.codec / "keep-me").exists())
 
     def test_a_build_this_version_does_not_know_is_refused(self):
         with self.assertRaises(ValueError):

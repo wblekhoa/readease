@@ -140,7 +140,7 @@ from vieneu_reader.speech.kokoro import (
     VOICE_IDS as ENGLISH_VOICE_IDS,
 )
 from vieneu_reader.speech.voxcpm.model import MODEL_FILES as VOXCPM_MODEL_FILES, is_supported as voxcpm_supported
-from vieneu_reader.speech.voxcpm.voices import VOICE_IDS as VOXCPM_VOICE_IDS
+from vieneu_reader.speech.voxcpm.voices import VOICE_IDS as VOXCPM_VOICE_IDS, VOICES as VOXCPM_VOICES
 from vieneu_reader.storage.errors import RepositoryCorruptionError
 from vieneu_reader.storage.repository import (
     DEFAULT_STYLE,
@@ -1448,9 +1448,9 @@ class _Session:
                     "id": voice.id,
                     "label": voice.label,
                     "paid": False,
-                    # Designed and cloned in Vietnamese; VoxCPM2 reads English
-                    # too, with that voice.
-                    "languages": [DEFAULT_SPEECH_LANGUAGE, ENGLISH],
+                    # What the voice itself declares: all fourteen were
+                    # designed and cloned in Vietnamese and say so.
+                    "languages": list(voxcpm.languages_of(voice.id)),
                     "engine": "voxcpm",
                     **({"gender": gender} if (gender := voxcpm.gender_of(voice.id)) else {}),
                 }
@@ -2060,6 +2060,7 @@ class _Session:
                     "size_bytes": size_bytes,
                     "imported_at": self._repository.imported_at(stored.id),
                     "listened_at": None,
+                    "voice_id": None,
                     "from_apple_books": stored.id in paired,
                     "damaged": True,
                 })
@@ -2127,6 +2128,9 @@ class _Session:
                 # sync land on this book rather than a guess at its title.
                 "from_apple_books": stored.book.id in paired,
                 "damaged": False,
+                # The voice that last read it, for the voice library's
+                # "in use" list. Opening a book never applies it.
+                "voice_id": progress.voice_id if progress else None,
                 # Which language this book gets read in, and whether that was
                 # a reader's decision or the detector's. Both, because "đã
                 # đặt" is what the shell needs to offer an undo - and because
@@ -2259,6 +2263,8 @@ class _Session:
             return
         removed = remove(str(params.get("precision") or ""))
         self._reply(request_id, {"removed": bool(removed)})
+        if removed:
+            self._send({"event": "voices", "providers": ["local"]})
 
     # ---- Apple Books notes transfer ------------------------------------
     # The reader, planner, writer and backup machinery are the exact modules
@@ -2975,6 +2981,8 @@ class _Session:
                 "weights_ready": bool(voxcpm.is_weights_ready),
                 "installed": int(voxcpm.installed_size()),
                 "download_bytes": sum(size for _, _, size in VOXCPM_MODEL_FILES),
+                # How many voices the library brings, for the page.
+                "voices": len(VOXCPM_VOICES),
             }
         translator = self._translator
         if translator is not None:

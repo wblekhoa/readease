@@ -233,6 +233,11 @@ class VoxcpmSpeechEngine:
         return tuple(Voice(id=voice.id, label=voice.label) for voice in VOICES)
 
     @staticmethod
+    def languages_of(voice_id: str) -> tuple[str, ...]:
+        voice = voice_of(voice_id)
+        return voice.languages if voice else ()
+
+    @staticmethod
     def gender_of(voice_id: str) -> str | None:
         voice = voice_of(voice_id)
         return voice.gender if voice else None

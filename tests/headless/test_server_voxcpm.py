@@ -47,6 +47,10 @@ class FakeVoxcpm(FakeEnglish):
     def gender_of(self, voice_id: str) -> str | None:
         return next((voice.gender for voice in VOICES if voice.id == voice_id), None)
 
+    @staticmethod
+    def languages_of(voice_id: str) -> tuple[str, ...]:
+        return voxcpm_engine.VoxcpmSpeechEngine.languages_of(voice_id)
+
     def stream(self, text, voice_id, settings, *, language=None):
         self.requests.append((text, voice_id))
         self.languages.append(language)
@@ -72,7 +76,7 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         self.assertEqual([voice["id"] for voice in listed], ["voxcpm:bao-lam", "voxcpm:ong-khang"])
         self.assertEqual(listed[0]["engine"], "voxcpm")
         self.assertEqual(listed[0]["gender"], "male")
-        self.assertEqual(listed[0]["languages"], ["vi", "en"])
+        self.assertEqual(listed[0]["languages"], ["vi"])
         self.assertFalse(listed[0]["paid"])
         self.assertEqual(listed[0]["label"], "Bảo Lâm — Nam · Trầm ấm, chậm rãi")
 
@@ -142,6 +146,42 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         # Listed after the download, gone after the removal: the shell lists again on each.
         events = [reply for reply in replies if reply.get("event") == "voices"]
         self.assertEqual(events, [{"event": "voices", "providers": ["local"]}] * 2)
+
+
+    def test_status_counts_the_catalogue_voices(self) -> None:
+        # RE-VOICE-001: the page shows how many voices the library brings.
+        self.assertEqual(self._status(FakeVoxcpm(ready=False))["voices"], len(VOICES))
+
+    def test_a_voice_declared_english_lists_english(self) -> None:
+        # RE-VOICE-016: the listing says what each voice declares, not a fixed pair.
+        class English(FakeVoxcpm):
+            @staticmethod
+            def languages_of(voice_id):
+                return ("en",) if voice_id == "voxcpm:ong-khang" else ("vi",)
+
+        replies = run_server([{"id": 1, "method": "voices"}], English(ready=True))
+        listed = {voice["id"]: voice for voice in replies[0]["result"]["voices"]}
+        self.assertEqual(listed["voxcpm:bao-lam"]["languages"], ["vi"])
+        self.assertEqual(listed["voxcpm:ong-khang"]["languages"], ["en"])
+
+
+class VieneuRemoveTests(unittest.TestCase):
+    def test_removing_a_vieneu_build_relists_the_voices(self) -> None:
+        # RE-VOICE-003: the build in use can go, and the voice list follows.
+        class Removable(FakeVietnamese):
+            def remove_build(self, precision):
+                return precision == "fp32"
+
+        reader = io.StringIO("".join(json.dumps(request) + "\n" for request in [
+            {"id": 9, "method": "model.remove_build", "params": {"precision": "fp32"}},
+            {"id": 10, "method": "model.remove_build", "params": {"precision": "int8"}},
+        ]))
+        writer = io.StringIO()
+        serve(reader, writer, Removable())
+        replies = [json.loads(line) for line in writer.getvalue().splitlines()]
+
+        self.assertEqual(replies[0]["result"], {"removed": True})
+        self.assertEqual(replies.count({"event": "voices", "providers": ["local"]}), 1)
 
 
 class VoxcpmRemoveTests(unittest.TestCase):
