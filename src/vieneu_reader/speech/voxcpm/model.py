@@ -103,6 +103,8 @@ class VoxcpmModel:
 
     def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
         if self.is_model_ready:
+            # A cut-off file left beside whole weights is still 3.2 GB.
+            self._sweep_cut_off_downloads()
             progress_callback(1.0, _READY)
             return
         total = sum(size for _, _, size in MODEL_FILES)

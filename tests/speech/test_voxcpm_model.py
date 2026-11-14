@@ -93,6 +93,24 @@ class VoxcpmModelTests(unittest.TestCase):
             model.remove()
         self.assertTrue((elsewhere / "keep.bin").is_file())
 
+    def test_a_cut_off_file_beside_whole_weights_is_swept(self):
+        fetch, calls = self.fetcher(self.payloads)
+        model = voxcpm.VoxcpmModel(self.models, file_fetcher=fetch)
+        model.prepare_model(lambda *_: None)
+        stale = model.path / ".download-abc123.tmp"
+        stale.write_bytes(b"p" * 1000)
+        model.prepare_model(lambda *_: None)
+        self.assertFalse(stale.exists())
+        self.assertEqual(len(calls), 2)
+
+    def test_remove_takes_a_cut_off_file_with_the_weights(self):
+        fetch, _ = self.fetcher(self.payloads)
+        model = voxcpm.VoxcpmModel(self.models, file_fetcher=fetch)
+        model.prepare_model(lambda *_: None)
+        (model.path / ".download-abc123.tmp").write_bytes(b"p" * 1000)
+        self.assertTrue(model.remove())
+        self.assertFalse(model.path.exists())
+
     def test_a_new_download_sweeps_what_a_cut_off_one_left(self):
         fetch, _ = self.fetcher(self.payloads)
         model = voxcpm.VoxcpmModel(self.models, file_fetcher=fetch)

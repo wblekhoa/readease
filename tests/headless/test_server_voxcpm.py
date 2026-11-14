@@ -144,6 +144,19 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         self.assertEqual(events, [{"event": "voices", "providers": ["local"]}] * 2)
 
 
+class VoxcpmRemoveTests(unittest.TestCase):
+    def test_a_removed_runtime_is_forgotten_as_warm(self) -> None:
+        voxcpm = FakeVoxcpm(ready=True)
+        session = _Session(io.StringIO(""), io.StringIO(), FakeVietnamese(), voxcpm_engine=voxcpm)
+        session._warmed.add(voxcpm)
+
+        session._model_remove_build(1, {"engine": "voxcpm"})
+
+        self.assertEqual(voxcpm.removed, 1)
+        # A later download must be warmed again, not skipped as already warm.
+        self.assertNotIn(voxcpm, session._warmed)
+
+
 class VoxcpmLanguageTests(unittest.TestCase):
     """RE-VOICE-018: VoxCPM2 is told the reading's language, the fallback for a
     sentence too short to tell its own; the other voices' calls are unchanged."""

@@ -47,7 +47,7 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
 - **Reversal**: a new entry here.
 
 ## 2026-11-14 · The fourteen VoxCPM2 voice clips live in the repository, pinned by hash
-- **Context**: each VoxCPM2 voice is a short designed reference clip (14 WAV files, about 7.6 MB together, not a
+- **Context**: each VoxCPM2 voice is a short designed reference clip (14 WAV files, about 7.9 MB together, not a
   recording of anyone). Each voice is its clip: the engine cannot speak it without the file.
 - **Decision (owner, "Cho vào repo")**: the clips are committed under `src/vieneu_reader/speech/voxcpm/voices/`, each
   pinned by SHA-256 in `scripts/audit-public-release.py` like the chimes; provenance in `THIRD_PARTY_NOTICES.md`.

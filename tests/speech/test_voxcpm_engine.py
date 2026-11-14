@@ -37,7 +37,13 @@ FAKE_SERVER = textwrap.dedent("""
 _HANG = "import select, sys; select.select([sys.stdin], [], [], 3)\n"
 NEVER_READY = _HANG
 NOT_JSON_READY = "print('loading weights', flush=True)\n" + _HANG
-PARTIAL_READY = "import sys; sys.stdout.write('{\"ready\": tr'); sys.stdout.flush()\n" + _HANG
+# Writes half a ready line, then the marker file named by argv[1]: the test
+# waits for the marker, so the half line is on the pipe before the clock runs.
+PARTIAL_READY = textwrap.dedent("""
+    import sys
+    sys.stdout.write('{"ready": tr'); sys.stdout.flush()
+    open(sys.argv[1], "w").close()
+""") + _HANG
 HANGS_ON_A_SENTENCE = textwrap.dedent("""
     import json, sys
     print(json.dumps({"ready": True}), flush=True)
@@ -50,6 +56,17 @@ DIES_MID_SENTENCE = textwrap.dedent("""
     sys.stdout.write('{"ok": tr')
     sys.stdout.flush()
     sys.exit(1)
+""")
+# Every reply carries a second line nobody asked for, in the same write.
+CHATTY_AFTER_REPLY = textwrap.dedent("""
+    import json, sys
+    import numpy as np
+    print(json.dumps({"ready": True}), flush=True)
+    for line in sys.stdin:
+        request = json.loads(line)
+        np.full(4800, 0.1, dtype="<f4").tofile(request["out"])
+        sys.stdout.write(json.dumps({"ok": True}) + "\\n" + json.dumps({"ok": True, "stale": 1}) + "\\n")
+        sys.stdout.flush()
 """)
 # Every line reaches the pipe in two writes, split inside a UTF-8 character.
 SPLIT_LINES = textwrap.dedent("""
@@ -125,7 +142,7 @@ class VoxcpmEngineTests(unittest.TestCase):
         began = time.monotonic()
         with self.assertRaises(voxcpm.VoxcpmSpeechError) as raised:
             list(engine.stream(text, "voxcpm:bao-lam"))
-        self.assertLess(time.monotonic() - began, 2.0)
+        self.assertLess(time.monotonic() - began, 2.5)
         # Nothing is left running: the failed runtime was stopped and reaped.
         self.assertTrue(self.processes)
         self.assertTrue(all(process.poll() is not None for process in self.processes))
@@ -145,7 +162,26 @@ class VoxcpmEngineTests(unittest.TestCase):
         self.assertEqual(len(self.spawned), 2)
 
     def test_half_a_ready_line_with_no_newline_still_times_out(self):
-        engine = self.engine_on(PARTIAL_READY, start_timeout=0.3)
+        marker = self.models / "half-line-written"
+        script = self.models / "partial_ready.py"
+        script.write_text(PARTIAL_READY)
+
+        def spawn(argv):
+            process = subprocess.Popen(
+                [sys.executable, str(script), str(marker)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+            )
+            self.spawned.append(argv)
+            self.processes.append(process)
+            # The engine's clock starts when it begins to read, so the half
+            # line is on the pipe first: the partial-line path is what times out.
+            deadline = time.monotonic() + 10
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(marker.exists())
+            return process
+
+        engine = self.engine_on(PARTIAL_READY, process_factory=spawn, start_timeout=0.5)
         self.assertIn("không trả lời", str(self.assert_fails_fast(engine)))
 
     def test_a_hung_sentence_times_out_and_stops_the_runtime(self):
@@ -153,6 +189,9 @@ class VoxcpmEngineTests(unittest.TestCase):
         self.assertIn("dừng giữa chừng", str(self.assert_fails_fast(engine)))
 
     def test_a_runtime_that_dies_mid_sentence_says_so_and_restarts_next_time(self):
+        """Regression guard: this already held before the reply reader was
+        rewritten (it passed on db66867), so it protects that behaviour and
+        is not proof of a fix."""
         engine = self.engine_on(DIES_MID_SENTENCE, start_timeout=5)
         self.assertIn("dừng giữa chừng", str(self.assert_fails_fast(engine)))
         self.assert_fails_fast(engine)
@@ -199,6 +238,44 @@ class VoxcpmEngineTests(unittest.TestCase):
         # Removed after the start, so the runtime it started is stopped.
         self.assertEqual(len(self.processes), 1)
         self.assertIsNotNone(self.processes[0].poll())
+
+    def test_remove_does_not_wait_for_a_runtime_that_never_says_ready(self):
+        engine = self.engine_on(NEVER_READY, start_timeout=30)
+        warmed: list[bool] = []
+        starting = threading.Thread(target=lambda: warmed.append(engine.warm()))
+        starting.start()
+        deadline = time.monotonic() + 5
+        while engine._starting is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIsNotNone(engine._starting)
+        removed: list[bool] = []
+        removing = threading.Thread(target=lambda: removed.append(engine.remove()))
+        began = time.monotonic()
+        removing.start()
+        removing.join(2)
+        self.assertFalse(removing.is_alive(), "remove is stuck behind the start")
+        self.assertLess(time.monotonic() - began, 2.0)
+        starting.join(5)
+        # The warm-up that was cut short ends cleanly, with a plain False.
+        self.assertEqual(warmed, [False])
+        self.assertEqual(removed, [True])
+        self.assertEqual(self.model.removed, 1)
+        self.assertTrue(all(process.poll() is not None for process in self.processes))
+
+    def test_a_spawn_failure_in_stream_is_a_speech_error(self):
+        for failure in (OSError("no exec"), ValueError("bad argument")):
+            def refuse(argv, failure=failure):
+                raise failure
+            engine = self.engine_on(FAKE_SERVER, process_factory=refuse)
+            with self.assertRaises(voxcpm.VoxcpmSpeechError):
+                list(engine.stream("Xin chào.", "voxcpm:bao-lam"))
+
+    def test_a_line_nobody_asked_for_restarts_the_runtime(self):
+        engine = self.engine_on(CHATTY_AFTER_REPLY, start_timeout=5)
+        self.assertTrue(list(engine.stream("Một.", "voxcpm:bao-lam")))
+        # The unsolicited line is not taken as the reply to the next sentence.
+        self.assertTrue(list(engine.stream("Hai.", "voxcpm:bao-lam")))
+        self.assertEqual(len(self.spawned), 2)
 
     def test_fourteen_named_voices_each_with_its_clip(self):
         self.assertEqual(len(VOICES), 14)

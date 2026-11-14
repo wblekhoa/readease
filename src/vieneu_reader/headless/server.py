@@ -2248,6 +2248,9 @@ class _Session:
             removed = bool(self._voxcpm_engine.remove())
             self._reply(request_id, {"removed": removed})
             if removed:
+                # Its runtime is stopped: a later download warms it again.
+                with self._warm_lock:
+                    self._warmed.discard(self._voxcpm_engine)
                 self._send({"event": "voices", "providers": ["local"]})
             return
         remove = getattr(self._engine, "remove_build", None)

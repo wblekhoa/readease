@@ -139,6 +139,9 @@ class VoxcpmSpeechEngine:
         self._state_lock = Lock()
         self._generation = 0
         self._process: Any | None = None
+        # The runtime that is still starting, before it has said ready:
+        # `remove` stops it rather than wait out the start.
+        self._starting: Any | None = None
         # Bytes read past the last whole reply line, kept for the next one.
         self._pending = b""
         self._scratch: Path | None = None
@@ -208,9 +211,18 @@ class VoxcpmSpeechEngine:
         download for it yet, so removing it could not be undone.
 
         Under the pipe lock, as `kokoro.py` removes under its own: a runtime
-        that is starting or speaking finishes first, then is stopped, so the
-        weights never go from under a process that is reading them."""
+        that is speaking finishes its sentence first, then is stopped, so the
+        weights never go from under a process that is reading them. One that
+        is still starting (up to 3 minutes if it hangs, past the shell's
+        30 s) is killed first: its start fails at once, with the lock freed."""
 
+        with self._state_lock:
+            starting = self._starting
+        if starting is not None:
+            try:
+                starting.kill()
+            except OSError:
+                pass  # already gone
         with self._pipe_lock:
             self._stop()
             return self._model.remove()
@@ -307,6 +319,10 @@ class VoxcpmSpeechEngine:
 
     def _speak(self, text: str, voice: VoxcpmVoice) -> np.ndarray:
         process = self._running()
+        if self._pending:
+            # A line nobody asked for would be read as this sentence's reply.
+            self._stop()
+            process = self._running()
         out = self._scratch_dir() / "sentence.f32"
         request = {"text": text, "ref_audio": str(voice.clip), "ref_text": REFERENCE_TEXT, "out": str(out)}
         try:
@@ -332,8 +348,13 @@ class VoxcpmSpeechEngine:
         self._stop()
         if not self.is_model_ready:
             raise VoxcpmSpeechError("Giọng VoxCPM2 chưa có trên máy này.")
-        process = self._spawn([str(self.runtime_path), str(self._model.path)])
+        try:
+            process = self._spawn([str(self.runtime_path), str(self._model.path)])
+        except (OSError, ValueError) as error:
+            raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.") from error
         self._process = process
+        with self._state_lock:
+            self._starting = process
         # Kept only once it says it is ready: any other answer stops it, so
         # the next sentence never finds a runtime nobody confirmed.
         try:
@@ -346,6 +367,9 @@ class VoxcpmSpeechEngine:
         except (OSError, ValueError) as error:
             self._stop()
             raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.") from error
+        finally:
+            with self._state_lock:
+                self._starting = None
         self._last_used = time.monotonic()
         return process
 
