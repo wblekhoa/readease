@@ -14,7 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
-import { downloadEndNote, endBuildDownload, removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
+import { removeModel, settleBuildDownload, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
 import { jobAfterProgress, type RemovalId } from "./voiceLibrary";
 
 export type ModelJob = {
@@ -117,9 +117,9 @@ export function useModels(): Models {
         // that was in use. The job stays until it has, so nothing starts under it.
         setJob((current) => current && { ...current, progress: null, message: text("model.restarting") });
         const end = cancelled ? "cancelled" : "failed";
-        void endBuildDownload(end, previous, engineCalls()).then((settled) => {
+        void settleBuildDownload(end, previous, note, engineCalls()).then((settledNote) => {
           setJob(null);
-          setNote(downloadEndNote(settled, end, true, note));
+          setNote(settledNote);
           refresh();
         });
       },
@@ -138,11 +138,12 @@ export function useModels(): Models {
       // engine process; the download then runs INSIDE the new process, so
       // the bytes land where it will look for them.
       if (precision !== status?.precision) {
-        switchedFrom.current = status?.precision ?? null;
         await invoke("engine_request", {
           method: "model.set_precision",
           params: { precision },
         });
+        // Only now has the engine been set to the new build: a failure above changed nothing.
+        switchedFrom.current = status?.precision ?? null;
         setJob({ target: "vi", build: precision, progress: null, message: text("model.restarting") });
         await invoke("restart_engine");
         setJob({ target: "vi", build: precision, progress: null, message: text("model.preparing") });
@@ -152,8 +153,7 @@ export function useModels(): Models {
       // The switch or the download call itself failed: no orphan reply will come.
       const previous = switchedFrom.current;
       switchedFrom.current = null;
-      const settled = await endBuildDownload("failed", previous, engineCalls());
-      setNote(downloadEndNote(settled, "failed", previous !== null, engineMessage(error)));
+      setNote(await settleBuildDownload("failed", previous, engineMessage(error), engineCalls()));
       setJob(null);
     }
   }, [status?.precision]);

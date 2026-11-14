@@ -15,6 +15,7 @@ import {
   libraryHeading,
   libraryName,
   libraryRows,
+  rowDimmed,
   rowInstalled,
   rowSubtitle,
   type LibraryRow,
@@ -75,12 +76,13 @@ function LibraryRowView({
     else void models.downloadVietnamese(build);
   };
   const job = models.job;
-  // Green dot only for a library whole on this Mac; the others read dimmer, with room kept for the dot.
+  // Green dot only for a library whole on this Mac; only one that is not here reads dimmer. Room is kept for the dot.
   const installed = rowInstalled(row);
+  const dimmed = rowDimmed(row);
   return (
     <GroupedRow
       title={
-        <span className={`inline-flex items-center gap-2 ${installed ? "" : "text-ink-mute"}`}>
+        <span className={`inline-flex items-center gap-2 ${dimmed ? "text-ink-mute" : ""}`}>
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${installed ? "bg-ok" : ""}`} />
           {name}
         </span>

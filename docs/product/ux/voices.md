@@ -42,7 +42,10 @@ relations:
   before its name (the dot of the translation row; decorative, the words carry the state) and reads "20 giọng · 626 MB
   trên máy" ("20 voices · 626 MB on this Mac"); one not on this Mac has a dimmer name, no dot, and reads "20 giọng · tải
   330 MB" ("20 voices · 330 MB to download"). Partial, downloading, unsupported, no-runtime and removing rows keep
-  their own words and no dot. A row is not downloaded (**Tải**),
+  their own words and no dot; only a library that is not on this Mac (not downloaded, or unsupported) has the dimmer
+  name, the rest keep the normal name colour. A VieNeu build counts as whole, and so gets the dot and "trên máy",
+  only when at least half of its download is on disk; less is partial ("Tải chưa xong · 40 MB đã về máy", **Tải tiếp**),
+  also when it is the build in use. A row is not downloaded (**Tải**),
   downloading (progress and **Hủy tải** on that row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use
   also **Dùng bản này**; the one in use says "Đang dùng" when the other is on disk), or without a button and with the
   reason when this Mac cannot run it. VoxCPM2 whose weights are whole but whose runtime is still to be downloaded reads as
@@ -124,6 +127,7 @@ flowchart TD
 - 2026-11-14: RE-VOICE-020 - **Xóa** in the confirm locks while something runs, the message for an unfinished removal says "could not finish", removing the translator locks the rows, and the focus goes to the section heading afterwards.
 - 2026-11-14: RE-VOICE-019/021 - the VoxCPM2 row with whole weights says "Còn {size}" instead of an unfinished 3,2 GB download; a cancelled VieNeu build download puts the earlier build back.
 - 2026-11-14: RE-VOICE-017/023 - the VoxCPM2 row offers **Tải** or **Tải tiếp** when the runtime is still to be downloaded, and shows ready only when the voices can speak.
+- 2026-11-14: RE-VOICE-019 - a VieNeu build cut off partway is partial (no dot, **Tải tiếp**) even when it is the build in use; the dimmer name is only for a library not on this Mac.
 - 2026-11-14: RE-VOICE-019/020/021, RE-PLAY-031 - row buttons neutral (one accent per screen), **Tải** for the translator, "330 MB · Hợp máy 8 GB" on the 8 GB row, "{size} trên máy" in the heading, a confirm before the translator goes, focus back on Xóa after Hủy, the mock lists all 14 VoxCPM2 voices.
 - 2026-11-14: RE-VOICE-019/020/021/022 - one voice library list with the total, a confirm dialog before every Remove, featured voices on the quick picker, a voice fallback after a removal.
 - 2026-11-14: RE-VOICE-017 - a VoxCPM2 row in Voices & models (Download / Remove; the runtime stays).

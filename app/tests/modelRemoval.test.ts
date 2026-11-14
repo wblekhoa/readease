@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { setLanguage } from "../src/i18n.ts";
 import { test } from "node:test";
 
-import { downloadEndNote, endBuildDownload, removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
+import { downloadEndNote, endBuildDownload, removeModel, settleBuildDownload, type RemovalCalls } from "../src/ui/modelRemoval.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 
 const MB = 1_000_000;
@@ -195,6 +195,34 @@ test("build download note: kept after a switch asks for a build in the library, 
     // No switch was made, or the download finished: nothing changed, the note stays as it was.
     assert.equal(downloadEndNote({ kind: "kept" }, "cancelled", false, "Download cancelled. The build in use is unchanged."), "Download cancelled. The build in use is unchanged.");
     assert.equal(downloadEndNote({ kind: "kept" }, "done", true, null), null);
+  } finally {
+    setLanguage("vi");
+  }
+});
+
+test("build download note: a message without an ending mark still reads as a sentence before the choose-a-build line", () => {
+  try {
+    setLanguage("en");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, "No network"), "No network. Choose a build under Voice libraries.");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, "No network "), "No network. Choose a build under Voice libraries.");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, "Out of space!"), "Out of space! Choose a build under Voice libraries.");
+    setLanguage("vi");
+    assert.equal(downloadEndNote({ kind: "kept" }, "failed", true, "Không có mạng"), "Không có mạng. Hãy chọn bản dùng trong Thư viện giọng.");
+  } finally {
+    setLanguage("vi");
+  }
+});
+
+test("build download note: when setting the precision itself failed nothing switched, so no build is asked for", async () => {
+  try {
+    setLanguage("en");
+    const { calls, log } = restoring();
+    // `previous` is null: the switch never happened, so there is nothing to put back or to choose.
+    assert.equal(await settleBuildDownload("failed", null, "The engine did not answer.", calls), "The engine did not answer.");
+    assert.deepEqual(log, []);
+    // After a switch that could not be put back, the person is still asked to choose.
+    const status = restoring({ installed: { fp32: 10 * MB } });
+    assert.equal(await settleBuildDownload("failed", "fp32", "No network.", status.calls), "No network. Choose a build under Voice libraries.");
   } finally {
     setLanguage("vi");
   }

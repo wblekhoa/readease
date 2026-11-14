@@ -124,5 +124,22 @@ export function downloadEndNote(
 ): string | null {
   if (settled.kind === "restore_failed") return text("model.restore_failed");
   if (settled.kind !== "kept" || !switched || end === "done") return note;
-  return end === "cancelled" ? text("model.cancelled_kept") : note ? `${note} ${text("model.choose_build")}` : text("model.choose_build");
+  if (end === "cancelled") return text("model.cancelled_kept");
+  // The engine's message may end without a mark: close it before the next sentence.
+  const said = note?.trim();
+  return said ? `${/[.!?…]$/.test(said) ? said : `${said}.`} ${text("model.choose_build")}` : text("model.choose_build");
+}
+
+/** The note for a build download that ended without finishing: put the
+ * earlier build back when that applies, then say what happened. `previous` is
+ * null when no switch was made (the engine was not set to the new build, e.g.
+ * setting the precision itself failed), so nothing is put back and no build
+ * is asked for. */
+export async function settleBuildDownload(
+  end: DownloadEnd,
+  previous: string | null,
+  note: string | null,
+  calls: Pick<RemovalCalls, "setPrecision" | "restart" | "status">,
+): Promise<string | null> {
+  return downloadEndNote(await endBuildDownload(end, previous, calls), end, previous !== null, note);
 }

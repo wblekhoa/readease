@@ -15,6 +15,7 @@ import {
   librariesForLanguage,
   libraryRows,
   removeDialogCopy,
+  rowDimmed,
   rowInstalled,
   rowSubtitle,
   translationInUse,
@@ -115,6 +116,45 @@ test("row: a build on disk that is not the configured one can be used even when 
   const alone = status({ precision: "int8", ready: false, installed: { fp32: 626 * MB } });
   const r = row(rowsOf(alone), "vieneu-fp32");
   assert.deepEqual([r.state, r.use, r.remove], ["ready", true, true]);
+});
+
+test("row: a VieNeu build cut off partway is partial, never the green dot, also when it is the build in use", () => {
+  const cut = status({ precision: "int8", installed: { fp32: 626 * MB, int8: 40 * MB } });
+  const rows = rowsOf(cut, [DUC_TRI]);
+  const r = row(rows, "vieneu-int8");
+  assert.equal(r.state, "partial");
+  assert.deepEqual([r.download, r.remove, r.use, r.inUse], ["resume", true, false, false]);
+  assert.equal(rowInstalled(r), false);
+  assert.equal(rowSubtitle(r), "Tải chưa xong · 40 MB đã về máy");
+  // The whole build beside it is not "in use" next to a build that cannot read.
+  const whole = row(rows, "vieneu-fp32");
+  assert.deepEqual([whole.state, whole.inUse, whole.use], ["ready", false, true]);
+  assert.equal(rowInstalled(whole), true);
+});
+
+test("row: the same holds for the Highest build, and a cut-off spare never says In use", () => {
+  const cut = status({ precision: "fp32", installed: { fp32: 200 * MB, int8: 331 * MB } });
+  const rows = rowsOf(cut, [DUC_TRI]);
+  const r = row(rows, "vieneu-fp32");
+  assert.deepEqual([r.state, r.download, r.remove, r.use, r.inUse, rowInstalled(r)], ["partial", "resume", true, false, false, false]);
+  assert.equal(rowSubtitle(r), "Tải chưa xong · 200 MB đã về máy");
+  assert.deepEqual([row(rows, "vieneu-int8").state, row(rows, "vieneu-int8").inUse], ["ready", false]);
+  assert.equal(rowsOf(status({ installed: { fp32: 626 * MB, int8: 40 * MB } })).find((x) => x.id === "vieneu-fp32")!.inUse, false);
+});
+
+test("row: only a library not on this Mac has the dimmed name", () => {
+  const states = rowsOf(status({ precision: "int8", installed: { fp32: 626 * MB, int8: 40 * MB } }));
+  assert.equal(rowDimmed(row(states, "vieneu-int8")), false, "partial");
+  assert.equal(rowDimmed(row(states, "vieneu-fp32")), false, "ready");
+  const missing = rowsOf(status({ installed: {} }));
+  assert.equal(rowDimmed(row(missing, "vieneu-int8")), true, "missing");
+  const downloading = rowsOf(status({ installed: {} }), [], { job: { target: "vi", build: "int8" } });
+  assert.equal(row(downloading, "vieneu-int8").state, "downloading");
+  assert.equal(rowDimmed(row(downloading, "vieneu-int8")), false, "downloading");
+  const removing = rowsOf(status(), [], { removing: "vieneu-fp32" });
+  assert.equal(rowDimmed(row(removing, "vieneu-fp32")), false, "removing");
+  const kokoroPartial = rowsOf(status({ english: { ready: false, installed: 328 * MB, download_bytes: 335 * MB } }));
+  assert.equal(rowDimmed(row(kokoroPartial, "kokoro")), false, "partial Kokoro");
 });
 
 test("row: Kokoro partial resumes or is removed, and says how much is on this Mac", () => {

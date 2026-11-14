@@ -181,18 +181,20 @@ export function libraryRows(input: {
       const build = buildOf(id);
       const installed = status.installed[build] ?? 0;
       const here = onDisk(installed);
+      // Whole, not merely started: a build cut off partway cannot read, whichever the engine is set to.
+      const whole = buildWhole(status, build);
       const configured = status.precision === build;
       const suggested = !here && build === "int8" && status.precision === "fp32"
         && typeof status.memory_bytes === "number" && status.memory_bytes <= LOW_MEMORY_BYTES;
       row = {
-        ...base, state: here ? "ready" : "missing", installed,
+        ...base, state: whole ? "ready" : here ? "partial" : "missing", installed,
         bytes: here ? installed : VIENEU_BYTES[build],
         voices: countOf(voices, "vieneu") || null,
-        subtitle: suggested ? "low_memory" : "meta",
-        inUse: here && configured && onDisk(status.installed[otherBuild(build)]),
-        download: here ? null : "download",
+        subtitle: whole ? "meta" : here ? "partial" : suggested ? "low_memory" : "meta",
+        inUse: whole && configured && buildWhole(status, otherBuild(build)),
+        download: whole ? null : here ? "resume" : "download",
         remove: here,
-        use: here && !configured,
+        use: whole && !configured,
       };
     }
     if (removing === id) {
@@ -206,10 +208,18 @@ export function libraryRows(input: {
 }
 
 /** The library is whole and ready on this Mac: the row carries the green dot
- * and says "on this Mac". Partial, downloading, unsupported, no runtime and
- * removing rows keep their own words and carry no mark (RE-VOICE-019). */
+ * and says "on this Mac". Partial (a VieNeu build counts as whole only from
+ * `buildWhole`), downloading, unsupported, no runtime and removing rows keep
+ * their own words and carry no mark (RE-VOICE-019). */
 export function rowInstalled(row: LibraryRow): boolean {
   return row.state === "ready";
+}
+
+/** The name reads dimmer only for a library that is not on this Mac (nor can
+ * be: unsupported). One that is downloading, cut off partway or being removed
+ * has something here, so it keeps the normal name colour. */
+export function rowDimmed(row: LibraryRow): boolean {
+  return row.state === "missing" || row.state === "unsupported";
 }
 
 /** The sentence under a row's name. `message` is what a removal in flight says
