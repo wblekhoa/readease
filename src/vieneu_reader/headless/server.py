@@ -205,6 +205,19 @@ class EnglishEngine(ReadingEngine, Protocol):
     def gender_of(self, voice_id: str) -> str | None: ...
 
 
+class VoxcpmEngine(EnglishEngine, Protocol):
+    """The VoxCPM2 voices: downloaded weights spoken by a separately built
+    runtime, which can be on this Mac without the weights or the other way."""
+
+    @property
+    def is_runtime_ready(self) -> bool: ...
+
+    @property
+    def is_weights_ready(self) -> bool: ...
+
+    def release_if_idle(self, idle_seconds: float, now: float | None = None) -> bool: ...
+
+
 #: One model per provider at a time, chosen in settings. The alternative was
 #: measured and rejected: the catalogue used to emit MODELS x VOICES, which is
 #: 18 rows for OpenAI alone and 2N for an ElevenLabs library - a list nobody
@@ -354,7 +367,7 @@ class _Session:
         history: "HistoryStore | None" = None,
         translator: "TranslatorModel | None" = None,
         translations: "TranslationStore | None" = None,
-        voxcpm_engine: "EnglishEngine | None" = None,
+        voxcpm_engine: "VoxcpmEngine | None" = None,
     ):
         self._writer = writer
         # The VoxCPM2 voices (Vietnamese, designed): a third local model,
@@ -491,13 +504,20 @@ class _Session:
         ~1.7 GB resident). Never the saved voice's model - that one stays
         warm so the next reading starts at once - and never mid-reading,
         because each engine stamps every chunk it speaks. A released model
-        loads again on its next sentence, about a second. Returns what went."""
+        loads again on its next sentence, about a second. Returns what went.
+
+        The VoxCPM2 runtime is the exception to the saved-voice rule: it
+        holds about 7 GB, four times the other two together, so it goes when
+        idle even for the saved voice and restarts on the next sentence
+        (about 2 s)."""
 
         saved = self._local_engine_of(str(self._settings_document().get("voice") or ""))
         released: list[Any] = []
         for engine in (self._engine, self._english_engine, self._voxcpm_engine):
             release = getattr(engine, "release_if_idle", None)
-            if engine is None or engine is saved or not callable(release):
+            if engine is None or not callable(release):
+                continue
+            if engine is saved and engine is not self._voxcpm_engine:
                 continue
             if release(IDLE_RELEASE_SECONDS, now):
                 with self._warm_lock:
@@ -2941,6 +2961,9 @@ class _Session:
                 # The runtime has no download yet: without it this Mac cannot
                 # fetch the voices, and the page offers no button.
                 "runtime": bool(voxcpm.is_runtime_ready),
+                # The weights whole on disk, with or without the runtime and
+                # whether or not this Mac could run them.
+                "weights_ready": bool(voxcpm.is_weights_ready),
                 "installed": int(voxcpm.installed_size()),
                 "download_bytes": sum(size for _, _, size in VOXCPM_MODEL_FILES),
             }
@@ -3860,7 +3883,7 @@ def serve(
     history: "HistoryStore | None" = None,
     translator: "TranslatorModel | None" = None,
     translations: "TranslationStore | None" = None,
-    voxcpm_engine: "EnglishEngine | None" = None,
+    voxcpm_engine: "VoxcpmEngine | None" = None,
 ) -> None:
     """Answer requests until the reader closes.
 

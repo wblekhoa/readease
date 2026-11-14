@@ -4,13 +4,41 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2026-11-09
+updated: 2026-11-14
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2026-11-14 · The VoxCPM2 runtime is released when idle, even for the saved voice
+- **Context**: since 08/10 the saved voice's model is never released when idle, so the next reading starts at once. The
+  Vietnamese and English models together hold ~1.7 GB; the VoxCPM2 runtime holds about 7 GB. A reader who saved a VoxCPM2
+  voice kept those 7 GB for as long as the app ran, though the engine's own docstring promised they go when idle.
+- **Decision**: `_release_idle_models` keeps its saved-voice exemption for the other local models and drops it for
+  VoxCPM2: after 300 s with no VoxCPM2 sentence the runtime stops, and the next sentence starts it again (about 2 s).
+- **Evidence**: `tests/headless/test_server_voxcpm.py` (`test_a_saved_voxcpm_voice_is_released_when_idle`,
+  `test_a_saved_english_voice_is_still_kept_beside_voxcpm`); REQ RE-VOICE-005.
+- **Reversal**: drop the `engine is not self._voxcpm_engine` exception in `headless/server.py`; a new entry here.
+
+## 2026-11-14 · VoxCPM2 is to be downloadable like the other models
+- **Context**: the VoxCPM2 voices speak through a separately built runtime that has no download yet, so Voices & models
+  offers the weights only on a Mac that already has the runtime (RE-VOICE-017).
+- **Decision (owner)**: VoxCPM2 is to be downloadable from Voices & models like the other model options, runtime
+  included. Until the runtime has a pinned, reviewed download it is not distributed with a release, and the row keeps
+  its current rule.
+- **Evidence**: not built yet; `THIRD_PARTY_NOTICES.md` (runtime not distributed with this release); REQ RE-VOICE-017.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · The fourteen VoxCPM2 voice clips live in the repository, pinned by hash
+- **Context**: each VoxCPM2 voice is a short designed reference clip (14 WAV files, about 7.6 MB together, not a
+  recording of anyone). They could ship in the repository or be fetched with the weights.
+- **Decision (owner, "Cho vào repo")**: the clips are committed under `src/vieneu_reader/speech/voxcpm/voices/`, each
+  pinned by SHA-256 in `scripts/audit-public-release.py` like the chimes; provenance in `THIRD_PARTY_NOTICES.md`.
+- **Evidence**: `python3 scripts/audit-public-release.py` (fails on a changed or extra clip);
+  `tests/speech/test_voxcpm_engine.py` (`test_fourteen_named_voices_each_with_its_clip`).
+- **Reversal**: remove the clips and their pins, fetch them with the weights instead; a new entry here.
 
 ## 2026-11-09 · Preview states become the product's screen IDs
 - **Context**: the owner wants information "từ tài liệu từ spec của sản phẩm cho tới thiết kế thật của nó được đồng nhất với nhau". The

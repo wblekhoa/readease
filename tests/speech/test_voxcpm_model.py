@@ -83,6 +83,26 @@ class VoxcpmModelTests(unittest.TestCase):
         self.assertTrue((self.models / "other").is_dir())
         self.assertFalse(model.remove())
 
+    def test_remove_refuses_a_model_folder_that_is_a_link(self):
+        elsewhere = self.models / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "keep.bin").write_bytes(b"k")
+        (self.models / voxcpm.MODEL_DIRECTORY).symlink_to(elsewhere, target_is_directory=True)
+        model = voxcpm.VoxcpmModel(self.models, file_fetcher=self.fetcher(self.payloads)[0])
+        with self.assertRaises(ValueError):
+            model.remove()
+        self.assertTrue((elsewhere / "keep.bin").is_file())
+
+    def test_a_new_download_sweeps_what_a_cut_off_one_left(self):
+        fetch, _ = self.fetcher(self.payloads)
+        model = voxcpm.VoxcpmModel(self.models, file_fetcher=fetch)
+        model.path.mkdir(parents=True)
+        stale = model.path / ".download-abc123.tmp"
+        stale.write_bytes(b"p" * 1000)
+        model.prepare_model(lambda *_: None)
+        self.assertTrue(model.is_model_ready)
+        self.assertFalse(stale.exists())
+
     def test_offered_only_on_apple_silicon_with_16_gb(self):
         self.assertTrue(voxcpm.is_supported("arm64", 16 * GIB))
         self.assertTrue(voxcpm.is_supported("arm64", 64 * GIB))

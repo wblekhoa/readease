@@ -8,12 +8,17 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from vieneu_reader.domain.models import Voice
-from vieneu_reader.headless.server import serve
+from vieneu_reader.headless import server as server_module
+from vieneu_reader.headless.server import _Session, serve
 from vieneu_reader.speech.voxcpm.voices import VOICES
 
+from tests.headless import test_server_english as english_tests
 from tests.headless.test_server_english import FakeEnglish, FakeVietnamese, _chunk
+
+GIB = 1 << 30
 
 VIETNAMESE = "Đọc sách là nghe bằng mắt, và đoạn này đến từ một cuốn sách tiếng Việt."
 
@@ -22,6 +27,12 @@ class FakeVoxcpm(FakeEnglish):
     engine_version = "fake-voxcpm"
     model_revision = "voxcpm-1"
     is_runtime_ready = True
+    #: None: the weights are there exactly when the voices are ready.
+    weights = None
+
+    @property
+    def is_weights_ready(self) -> bool:
+        return self.ready if self.weights is None else self.weights
 
     def voices(self) -> tuple[Voice, ...]:
         return tuple(Voice(id=voice.id, label=voice.label) for voice in VOICES[:2])
@@ -76,13 +87,33 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         self.assertIn("voice_unavailable: model_missing", reply["error"])
         self.assertEqual(voxcpm.requests, [])
 
+    def _status(self, voxcpm: FakeVoxcpm, machine: str = "arm64", memory: "int | None" = 16 * GIB) -> dict:
+        with mock.patch.object(server_module.platform, "machine", return_value=machine), \
+                mock.patch.object(server_module, "_physical_memory", return_value=memory):
+            replies = run_server([{"id": 1, "method": "model.status"}], voxcpm)
+        return replies[0]["result"]["voxcpm"]
+
     def test_status_says_ready_supported_and_size(self) -> None:
-        replies = run_server([{"id": 1, "method": "model.status"}], FakeVoxcpm(ready=False))
-        block = replies[0]["result"]["voxcpm"]
+        block = self._status(FakeVoxcpm(ready=False))
         self.assertFalse(block["ready"])
-        self.assertIsInstance(block["supported"], bool)
+        self.assertIs(block["supported"], True)
         self.assertTrue(block["runtime"])
         self.assertGreater(block["download_bytes"], 3_000_000_000)
+
+    def test_status_says_unsupported_off_apple_silicon_or_under_16_gb(self) -> None:
+        self.assertIs(self._status(FakeVoxcpm(), machine="x86_64", memory=64 * GIB)["supported"], False)
+        self.assertIs(self._status(FakeVoxcpm(), memory=8 * GIB)["supported"], False)
+        self.assertIs(self._status(FakeVoxcpm(), memory=None)["supported"], False)
+
+    def test_status_says_whether_the_weights_are_whole_apart_from_the_runtime(self) -> None:
+        # RE-VOICE-017: weights on disk, no runtime - Remove still has something to take.
+        voxcpm = FakeVoxcpm(ready=False)
+        voxcpm.is_runtime_ready = False
+        voxcpm.weights = True
+        block = self._status(voxcpm)
+        self.assertIs(block["weights_ready"], True)
+        self.assertIs(block["ready"], False)
+        self.assertIs(self._status(FakeVoxcpm(ready=False))["weights_ready"], False)
 
     def test_prepare_and_remove_by_name(self) -> None:
         voxcpm = FakeVoxcpm(ready=False)
@@ -98,6 +129,46 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         results = [reply.get("result") for reply in replies if "result" in reply]
         self.assertIn({"ready": True}, results)
         self.assertIn({"removed": True}, results)
+        # Listed after the download, gone after the removal: the shell lists again on each.
+        events = [reply for reply in replies if reply.get("event") == "voices"]
+        self.assertEqual(events, [{"event": "voices", "providers": ["local"]}] * 2)
+
+
+class VoxcpmIdleReleaseTests(unittest.TestCase):
+    """RE-VOICE-005: the VoxCPM2 runtime holds about 7 GB, so it is released
+    when idle even when it speaks the saved voice; restarting it on the next
+    sentence takes about 2 s. The other local models keep the saved voice warm."""
+
+    Releasable = english_tests.IdleModelReleaseTests.Releasable
+
+    def _session(self, saved_voice: str):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        settings_path = Path(directory.name) / "settings.json"
+        settings_path.write_text(json.dumps({"voice": saved_voice}), encoding="utf-8")
+        vietnamese = self.Releasable(FakeVietnamese())
+        english = self.Releasable(FakeEnglish(ready=True))
+        voxcpm = self.Releasable(FakeVoxcpm(ready=True))
+        session = _Session(io.StringIO(""), io.StringIO(), vietnamese, settings_path=settings_path,
+                           english_engine=english, voxcpm_engine=voxcpm)
+        return session, vietnamese, english, voxcpm
+
+    def test_a_saved_voxcpm_voice_is_released_when_idle(self) -> None:
+        session, vietnamese, english, voxcpm = self._session("voxcpm:thu-ha")
+        session._warmed.add(voxcpm)
+
+        released = session._release_idle_models(now=10_000.0)
+
+        self.assertEqual(released, [vietnamese, english, voxcpm])
+        self.assertEqual(voxcpm.calls, [server_module.IDLE_RELEASE_SECONDS])
+        # It may warm again when a VoxCPM2 voice is chosen.
+        self.assertNotIn(voxcpm, session._warmed)
+
+    def test_a_saved_english_voice_is_still_kept_beside_voxcpm(self) -> None:
+        session, vietnamese, english, voxcpm = self._session("af_heart")
+
+        self.assertEqual(session._release_idle_models(now=10_000.0), [vietnamese, voxcpm])
+        self.assertEqual(english.calls, [])
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ Make model downloads and paid speech explicit choices. Resolve one local/paid/bl
 | RE-VOICE-002 | Download only the chosen Vietnamese model build. | live | [002](#evidence) |
 | RE-VOICE-003 | Refuse removal of the build in use; allow another build to be removed. | live | [003](#evidence) |
 | RE-VOICE-004 | Allow model-download cancellation. | live | [004](#evidence) |
-| RE-VOICE-005 | Release a local model after 300 seconds idle; reload on the next sentence. | live | [005](#evidence) |
+| RE-VOICE-005 | Release a local model after 300 seconds idle; reload on the next sentence. The saved voice's model stays warm, except the VoxCPM2 runtime (about 7 GB), which is released too and restarts on its next sentence (about 2 s). | live | [005](#evidence) |
 | RE-VOICE-006 | Suggest Standard on Macs with about 8 GB RAM or less. | live | [006](#evidence) |
 | RE-VOICE-007 | Suggest a language-fitting voice/download instead of refusing ordinary text for voice-language mismatch. | live | [007](#evidence) |
 | RE-VOICE-008 | Refuse a keyless paid voice by name; never silently substitute local speech. | live | [008](#evidence) |
@@ -48,8 +48,8 @@ Make model downloads and paid speech explicit choices. Resolve one local/paid/bl
 | RE-VOICE-013 | Scrub provider-key content from displayed provider errors. | live | [013](#evidence) |
 | RE-VOICE-014 | Do not save a key rejected by its provider. | live | [014](#evidence) |
 | RE-VOICE-015 | Every listed voice names its engine (VieNeu, Kokoro, VoxCPM2, OpenAI, ElevenLabs); the voice list, its filter chips and the Voice picker group by engine, each group headed "{engine} · Trên máy" or "{engine} · API trả phí", favourites first. | live | [015](#evidence) |
-| RE-VOICE-016 | The VoxCPM2 voices (14, Vietnamese and English) are listed only once both their separately downloaded runtime and their weights are on this Mac; a `voxcpm:` voice whose weights are gone is refused by name, never read by another engine. | live | [016](#evidence) |
-| RE-VOICE-017 | Voices & models has a VoxCPM2 row: Download only on a Mac that can run it (Apple silicon, 16 GB) and already has the runtime; Remove deletes the weights (3.2 GB) and keeps the runtime, which has no download yet. Size counts the weights only. | live | [017](#evidence) |
+| RE-VOICE-016 | The VoxCPM2 voices (14, Vietnamese and English) are listed only once both their separately built runtime and their weights are on this Mac; a `voxcpm:` voice whose weights are gone is refused by name, never read by another engine. | live | [016](#evidence) |
+| RE-VOICE-017 | Voices & models has a VoxCPM2 row: Download only on a Mac that can run it (Apple silicon, 16 GB) and already has the runtime; Remove deletes the weights (3.2 GB) and keeps the runtime, which has no download yet. Size counts the weights only (no links, no cut-off download files); the status says whether the weights are whole apart from the runtime (`weights_ready`). | live | [017](#evidence) |
 
 ## States and recovery
 
@@ -79,7 +79,7 @@ A model restart respects the [export lock](export.md#states-and-recovery). Downl
 - **002**: `tests/speech/test_precision.py` (`test_preparing_downloads_only_the_chosen_build`)
 - **003**: `tests/speech/test_precision.py` (`test_the_build_in_use_is_refused`)
 - **004**: `tests/headless/test_server.py` (`test_a_download_can_be_abandoned_from_the_shell`)
-- **005**: `src/vieneu_reader/headless/server.py` (`IDLE_RELEASE_SECONDS`); `tests/speech/test_vieneu_contract.py`, `tests/speech/test_kokoro.py` (`test_an_idle_model_is_released…`)
+- **005**: `src/vieneu_reader/headless/server.py` (`IDLE_RELEASE_SECONDS`); `tests/speech/test_vieneu_contract.py`, `tests/speech/test_kokoro.py` (`test_an_idle_model_is_released…`); `tests/headless/test_server_voxcpm.py` (`test_a_saved_voxcpm_voice_is_released_when_idle`, `test_a_saved_english_voice_is_still_kept_beside_voxcpm`)
 - **006**: `app/src/ui/ModelPanel.tsx` (`LOW_MEMORY_BYTES`)
 - **007**: `app/tests/readingSources.test.ts` ("the hint: a voice on text it was not made for…")
 - **008**: `tests/speech/test_external_route.py` (`test_no_key_is_a_named_refusal_not_a_silent_fallback`)
@@ -91,11 +91,12 @@ A model restart respects the [export lock](export.md#states-and-recovery). Downl
 - **014**: `tests/speech/test_external_reading.py` (`test_a_key_the_service_refuses_is_NOT_saved`)
 - **015**: `tests/headless/test_server.py` (`test_voices_come_back_with_ids_and_labels`), `tests/headless/test_server_english.py`, `tests/speech/test_external_reading.py` (`engine` on each voice); `app/tests/voiceShortlist.test.ts` ("ô chọn giọng: …từng engine…", "mỗi giọng thuộc một engine…")
 - **016**: `tests/headless/test_server_voxcpm.py` (`test_listed_only_once_on_this_mac_under_their_engine`, `test_a_voxcpm_voice_whose_model_is_gone_is_refused_as_missing`); `tests/speech/test_voxcpm_engine.py`
-- **017**: `app/tests/readingSources.test.ts` ("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime"); `tests/speech/test_voxcpm_engine.py` (`test_remove_takes_the_weights_and_keeps_the_runtime`, `test_installed_size_counts_the_weights_not_the_runtime`); `tests/headless/test_server_voxcpm.py` (`test_prepare_and_remove_by_name`)
+- **017**: `app/tests/readingSources.test.ts` ("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime"); `tests/speech/test_voxcpm_engine.py` (`test_remove_takes_the_weights_and_keeps_the_runtime`, `test_installed_size_counts_the_weights_not_the_runtime`); `tests/headless/test_server_voxcpm.py` (`test_prepare_and_remove_by_name`, `test_status_says_whether_the_weights_are_whole_apart_from_the_runtime`); `tests/speech/test_voxcpm_engine.py` (`test_installed_size_skips_links_and_unfinished_downloads`, `test_remove_waits_for_a_runtime_that_is_starting`)
 
 Catalogue/language/startup policy: `app/tests/readingSources.test.ts`, `app/tests/voiceShortlist.test.ts`; downloads use `app/src/ui/useModels.ts`. Real-model memory/quality targets need separate measured acceptance.
 
 ## Change log
+- 2026-11-14: RE-VOICE-005 - the VoxCPM2 runtime is released when idle even for the saved voice (about 7 GB held otherwise); RE-VOICE-017 - `weights_ready` in the status, size skips links and cut-off downloads.
 - 2026-11-14: RE-VOICE-016/017 - the VoxCPM2 voices and their row in Voices & models (owner: "nếu user muốn xoá đi thì sao?"); Remove frees the weights, the runtime stays until it has a download.
 - 2026-11-13: RE-VOICE-015 - voices grouped and named by engine (owner: "phân chia rõ/minh bạch voice của các engine khác nhau"); before, one "Trên máy" group mixed VieNeu and Kokoro.
 

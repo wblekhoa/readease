@@ -1,9 +1,10 @@
-"""Speaks the VoxCPM2 voices through the separately downloaded runtime.
+"""Speaks the VoxCPM2 voices through the separately built runtime.
 
 The engine sidecar does not import MLX: it starts `voxcpm-server` (built by
 scripts/build-voxcpm-runtime.sh) on the first VoxCPM2 sentence, keeps it warm
-while reading, and stops it when idle, which frees about 7 GB. One sentence at
-a time goes down the pipe; the audio comes back through a private file.
+while reading, and stops it when idle - even for the saved voice - which frees
+about 7 GB. One sentence at a time goes down the pipe; the audio comes back
+through a private file.
 
 Each voice is its reference clip cloned (voices.py), brought to about -16 LUFS
 by its fixed gain and held under -1.5 dBFS by a short limiter.
@@ -42,8 +43,10 @@ SLICE_SECONDS = 0.3
 #: A new runtime's very first launch measured 30.9 s (macOS checks the
 #: freshly downloaded libraries once); later launches about 2 s.
 START_TIMEOUT_SECONDS = 180.0
-#: A 240-character sentence takes a few seconds; a minute means it hung.
+#: A 240-character sentence takes a few seconds; two minutes means it hung.
 SENTENCE_TIMEOUT_SECONDS = 120.0
+#: A reply line is a small JSON document; this much with no newline is not one.
+REPLY_LIMIT_BYTES = 1 << 20
 LIMIT_CEILING = 10 ** (-1.5 / 20)
 _LIMIT_BLOCK = SAMPLE_RATE // 200  # 5 ms
 _LIMIT_HOLD_BLOCKS = 3  # each dip held 15 ms on either side
@@ -102,16 +105,20 @@ class VoxcpmSpeechEngine:
         model: VoxcpmModel | None = None,
         process_factory: Callable[[list[str]], Any] | None = None,
         start_timeout: float = START_TIMEOUT_SECONDS,
+        sentence_timeout: float = SENTENCE_TIMEOUT_SECONDS,
     ):
         self._models_path = Path(models_path)
         self._model = model or VoxcpmModel(self._models_path)
         self._spawn = process_factory or _spawn
         self._start_timeout = start_timeout
+        self._sentence_timeout = sentence_timeout
         # One sentence at a time through the one pipe.
         self._pipe_lock = RLock()
         self._state_lock = Lock()
         self._generation = 0
         self._process: Any | None = None
+        # Bytes read past the last whole reply line, kept for the next one.
+        self._pending = b""
         self._scratch: Path | None = None
         self._last_used = 0.0
 
@@ -138,8 +145,13 @@ class VoxcpmSpeechEngine:
         return path.is_file() and os.access(path, os.X_OK)
 
     @property
+    def is_weights_ready(self) -> bool:
+        """The weights are whole on disk, with or without the runtime."""
+        return bool(self._model.is_model_ready)
+
+    @property
     def is_model_ready(self) -> bool:
-        return self.is_runtime_ready and self._model.is_model_ready
+        return self.is_runtime_ready and self.is_weights_ready
 
     def installed_size(self) -> int:
         """The weights only: what Remove takes back. The runtime stays on
@@ -147,9 +159,18 @@ class VoxcpmSpeechEngine:
         looking half downloaded."""
 
         root = self._model.path
-        if not root.is_dir() or root.is_symlink():
-            return 0
-        return sum(path.stat().st_size for path in root.rglob("*") if path.is_file())
+        total = 0
+        try:
+            if not root.is_dir() or root.is_symlink():
+                return 0
+            for path in root.rglob("*"):
+                # A link is not ours to count, and a `.download-*` file is a
+                # cut-off download the next one sweeps away.
+                if path.is_file() and not path.is_symlink() and not path.name.startswith(".download-"):
+                    total += path.stat().st_size
+        except OSError:
+            pass
+        return total
 
     def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
         if not self.is_runtime_ready:
@@ -162,10 +183,15 @@ class VoxcpmSpeechEngine:
 
     def remove(self) -> bool:
         """Remove the weights (the 3.2 GB). The runtime stays: there is no
-        download for it yet, so removing it could not be undone."""
+        download for it yet, so removing it could not be undone.
 
-        self._stop()
-        return self._model.remove()
+        Under the pipe lock, as `kokoro.py` removes under its own: a runtime
+        that is starting or speaking finishes first, then is stopped, so the
+        weights never go from under a process that is reading them."""
+
+        with self._pipe_lock:
+            self._stop()
+            return self._model.remove()
 
     # ---- speaking -------------------------------------------------------
 
@@ -185,7 +211,7 @@ class VoxcpmSpeechEngine:
         try:
             with self._pipe_lock:
                 self._running()
-        except (VoxcpmSpeechError, OSError):
+        except (VoxcpmSpeechError, OSError, ValueError):
             return False
         return True
 
@@ -255,7 +281,7 @@ class VoxcpmSpeechEngine:
         try:
             process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
             process.stdin.flush()
-            reply = self._reply(process, SENTENCE_TIMEOUT_SECONDS)
+            reply = self._reply(process, self._sentence_timeout)
         except (OSError, ValueError, VoxcpmSpeechError) as error:
             self._stop()
             raise VoxcpmSpeechError("Giọng VoxCPM2 vừa dừng giữa chừng. Hãy đọc lại câu này.") from error
@@ -277,27 +303,49 @@ class VoxcpmSpeechEngine:
             raise VoxcpmSpeechError("Giọng VoxCPM2 chưa có trên máy này.")
         process = self._spawn([str(self.runtime_path), str(self._model.path)])
         self._process = process
+        # Kept only once it says it is ready: any other answer stops it, so
+        # the next sentence never finds a runtime nobody confirmed.
         try:
             ready = self._reply(process, self._start_timeout)
+            if not ready.get("ready"):
+                raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.")
         except VoxcpmSpeechError:
             self._stop()
             raise
-        if not ready.get("ready"):
+        except (OSError, ValueError) as error:
             self._stop()
-            raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.")
+            raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.") from error
         self._last_used = time.monotonic()
         return process
 
-    @staticmethod
-    def _reply(process: Any, timeout: float) -> dict[str, Any]:
-        stream = process.stdout
-        ready, _, _ = select.select([stream], [], [], timeout)
-        if not ready:
-            raise VoxcpmSpeechError("Giọng VoxCPM2 không trả lời.")
-        line = stream.readline()
-        if not line:
-            raise VoxcpmSpeechError("Giọng VoxCPM2 đã dừng.")
-        document = json.loads(line)
+    def _reply(self, process: Any, timeout: float) -> dict[str, Any]:
+        """The next line from the runtime, within `timeout` in all.
+
+        Read from the raw descriptor, never through the text stream: its
+        `readline` blocks past any deadline on a line that has no newline
+        yet. Whole lines are decoded, so a character split across two reads
+        arrives whole; what came after the line waits in `_pending`."""
+
+        deadline = time.monotonic() + timeout
+        descriptor = process.stdout.fileno()
+        while b"\n" not in self._pending:
+            if len(self._pending) > REPLY_LIMIT_BYTES:
+                raise VoxcpmSpeechError("Giọng VoxCPM2 trả lời sai.")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise VoxcpmSpeechError("Giọng VoxCPM2 không trả lời.")
+            readable, _, _ = select.select([descriptor], [], [], left)
+            if not readable:
+                continue
+            block = os.read(descriptor, 1 << 16)
+            if not block:
+                raise VoxcpmSpeechError("Giọng VoxCPM2 đã dừng.")
+            self._pending += block
+        line, _, self._pending = self._pending.partition(b"\n")
+        try:
+            document = json.loads(line.decode("utf-8"))
+        except ValueError as error:  # not UTF-8, or not JSON
+            raise VoxcpmSpeechError("Giọng VoxCPM2 trả lời sai.") from error
         if not isinstance(document, dict):
             raise VoxcpmSpeechError("Giọng VoxCPM2 trả lời sai.")
         return document
@@ -309,6 +357,7 @@ class VoxcpmSpeechEngine:
 
     def _stop(self) -> None:
         process, self._process = self._process, None
+        self._pending = b""
         if process is not None:
             try:
                 process.stdin.close()

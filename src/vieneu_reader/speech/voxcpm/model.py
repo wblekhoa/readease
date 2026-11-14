@@ -4,7 +4,7 @@ MLX's 8-bit conversion of OpenBMB's VoxCPM2 (Apache-2.0), pinned to one
 revision; each file's SHA-256 was computed on the files of that revision
 [fetched 2026-11-13] and the weights' hash equals the repository's LFS id.
 The engine only fetches, checks and removes them; speaking is the job of the
-separately downloaded `voxcpm-server`.
+separately built `voxcpm-server`.
 
 A retry after a failure fetches only the files not yet whole: each file is
 checked before it lands, so a file present at its pinned size and hash is kept.
@@ -79,13 +79,23 @@ class VoxcpmModel:
 
     def remove(self) -> bool:
         root = self.path
-        if root.parent != self._models_path or root.is_symlink():
+        if root.is_symlink():
             raise ValueError("refusing to remove an unexpected path")
         try:
             shutil.rmtree(root)
         except FileNotFoundError:
             return False
         return True
+
+    def _sweep_cut_off_downloads(self) -> None:
+        """A download killed mid-file leaves its `.download-*` temp file (up
+        to 3.2 GB); the fetcher only cleans up after itself when it returns."""
+        try:
+            for stale in self.path.glob(".download-*"):
+                if stale.is_file() and not stale.is_symlink():
+                    stale.unlink(missing_ok=True)
+        except OSError:
+            pass  # what is left is swept next time
 
     def _whole(self, name: str, sha256: str, size: int) -> bool:
         target = self.path / name
@@ -99,6 +109,7 @@ class VoxcpmModel:
         downloading = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"
         progress_callback(0.0, downloading)
         self.path.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._sweep_cut_off_downloads()
         done = 0
         for name, sha256, size in MODEL_FILES:
             if not self._whole(name, sha256, size):
