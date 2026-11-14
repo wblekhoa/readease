@@ -50,8 +50,9 @@ relations:
   (the chosen voice, the translation voice, books last read by it, favourites) - the first three by name, the rest
   counted. Removing the VieNeu build in use switches to the other build first and says nothing is lost; the last way
   to read says nothing can read until a download. **Hủy** is focused and Escape cancels, and either puts the focus back
-  on the **Xóa** that opened the dialog; **Xóa** is the danger button. When the switch to the other build fails, or the
-  engine removes nothing, one line says nothing was removed.
+  on the **Xóa** that opened the dialog; **Xóa** is the danger button. When the switch to the other build fails, one line says nothing was removed; when the engine cannot finish removing, one
+  line says it could not finish. **Xóa** in the dialog is locked while a reading, export, download or removal runs. After a
+  removal the focus moves to the section heading.
   After a removal the voice in use falls back to another local voice of the language, then of the other language, and
   never to a paid one; with none, Read is disabled and every row offers a download.
 - **Featured voices**: a library that arrives adds its featured pair to the quick picker once (VoxCPM2 Bảo Lâm and Thu
@@ -113,6 +114,7 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+- 2026-11-14: RE-VOICE-020 - **Xóa** in the confirm locks while something runs, the message for an unfinished removal says "could not finish", removing the translator locks the rows, and the focus goes to the section heading afterwards.
 - 2026-11-14: RE-VOICE-017/023 - the VoxCPM2 row offers **Tải** or **Tải tiếp** when the runtime is still to be downloaded, and shows ready only when the voices can speak.
 - 2026-11-14: RE-VOICE-019/020/021, RE-PLAY-031 - row buttons neutral (one accent per screen), **Tải** for the translator, "330 MB · Hợp máy 8 GB" on the 8 GB row, "{size} trên máy" in the heading, a confirm before the translator goes, focus back on Xóa after Hủy, the mock lists all 14 VoxCPM2 voices.
 - 2026-11-14: RE-VOICE-019/020/021/022 - one voice library list with the total, a confirm dialog before every Remove, featured voices on the quick picker, a voice fallback after a removal.

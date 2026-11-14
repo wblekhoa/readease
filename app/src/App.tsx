@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { readingFault, faultKey } from "./ui/voiceFault";
 import { GradientBlur, MenuButton, RailGroup,
   RailIcon, RAIL_WIDTH,
-  RailItem, SideColumn, Toolbar, pressedByPointer } from "./ui/patterns";
+  RailItem, SideColumn, Toolbar, focusAnchor, pressedByPointer } from "./ui/patterns";
 import { useSideColumn } from "./ui/useSideColumn";
 import type { SidebarTab } from "./ui/sidebarState";
 import { useShelf } from "./ui/useShelf";
@@ -38,7 +38,7 @@ import {
 } from "./ui/SettingsPanel";
 import { VoicesPanel } from "./ui/VoicesPanel";
 import { VoiceLibraryRemoveDialog } from "./ui/VoiceLibrary.tsx";
-import { featuredAfterArrival, removeDialogCopy, translationInUse, translatorRemoveCopy, vieneuReady, voiceAfterRemoval } from "./ui/voiceLibrary";
+import { featuredAfterArrival, libraryLocked, removeDialogCopy, translationInUse, translatorRemoveCopy, vieneuReady, voiceAfterRemoval } from "./ui/voiceLibrary";
 import type { RemovalTarget } from "./ui/modelRemoval";
 import { PronunciationsPanel } from "./ui/PronunciationsPanel";
 import { readPronunciations } from "./ui/pronunciations";
@@ -1862,6 +1862,13 @@ export default function App() {
 
   /* The confirm every Remove goes through (RE-VOICE-020). Built from what is
      in use now, so the sentences name the voices that would go quiet. */
+  /* Read at every render, so a reading that starts under the open dialog
+     locks Xóa, and the click is refused too should one slip through. */
+  const removalLocked = libraryLocked({
+    busy: reading !== "idle" || exporting,
+    job: models.job,
+    removing: models.removing?.id ?? null,
+  });
   const removeDialog = removeAsk && models.status ? (
     <VoiceLibraryRemoveDialog
       copy={removeAsk.id === "translator" ? translatorRemoveCopy(models.status) : removeDialogCopy({
@@ -1878,15 +1885,19 @@ export default function App() {
       })}
       opener={removeAsk.opener}
       onCancel={() => setRemoveAsk(null)}
+      blocked={removalLocked}
       onConfirm={() => {
+        if (removalLocked) return;
         const id = removeAsk.id;
         setRemoveAsk(null);
+        // The button that asked goes with what it removed: the focus lands on
+        // the section's heading when it is done, not on the page.
         if (id === "translator") {
-          void models.removeTranslator();
+          void models.removeTranslator().then(() => focusAnchor("translation"));
           return;
         }
         removalPending.current = true;
-        void models.removeLibrary(id);
+        void models.removeLibrary(id).then(() => focusAnchor("voice-libraries"));
       }}
     />
   ) : null;

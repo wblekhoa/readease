@@ -15,7 +15,7 @@ import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
 import { removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
-import { jobAfterProgress, progressMessage } from "./voiceLibrary";
+import { jobAfterProgress, progressMessage, type RemovalId } from "./voiceLibrary";
 
 export type ModelJob = {
   /** Which language's model, when this app started the download; null for
@@ -43,8 +43,8 @@ export type Models = {
   removeTranslator: () => Promise<void>;
   cancel: () => void;
   downloadVoxcpm: () => Promise<void>;
-  /** The library being removed, and what it says while it goes. */
-  removing: { id: LibraryId; message: string | null } | null;
+  /** The library (or the translator) being removed, and what it says while it goes. */
+  removing: { id: RemovalId; message: string | null } | null;
   /** Remove one library. Only ever called from the confirm dialog. */
   removeLibrary: (id: LibraryId) => Promise<void>;
 };
@@ -161,8 +161,14 @@ export function useModels(): Models {
 
   const removeTranslator = useCallback(async () => {
     setNote(null);
-    setNote(noteFor(await removeModel("translator", status, engineCalls())));
-    refresh();
+    // Locks the rows (and the translator's own buttons) until it is gone.
+    setRemoving({ id: "translator", message: null });
+    try {
+      setNote(noteFor(await removeModel("translator", status, engineCalls())));
+    } finally {
+      setRemoving(null);
+      refresh();
+    }
   }, [status, refresh]);
 
   // The download's own word (16/09). It used to be the reading's stop,

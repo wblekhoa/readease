@@ -9,6 +9,7 @@ import {
   featuredAfterArrival,
   jobAfterProgress,
   libraryHeading,
+  libraryLocked,
   libraryName,
   libraryOfJob,
   librariesForLanguage,
@@ -453,6 +454,21 @@ test("featured voices: VieNeu arriving adds its pair, a switch between its build
   assert.equal(featuredAfterArrival({ shortlist: [HEART.id], before: fp32, after: int8, chosen: true }), null);
 });
 
+// Nothing is fetched or removed under a running task: the rows, the translator row and the confirm share one rule.
+test("libraryLocked: a reading, an export, a download or a removal locks, including one that started after the dialog opened", () => {
+  assert.equal(libraryLocked({ busy: false, job: null, removing: null }), false);
+  assert.equal(libraryLocked({ busy: true, job: null, removing: null }), true);
+  assert.equal(libraryLocked({ busy: false, job: { target: "en" }, removing: null }), true);
+  assert.equal(libraryLocked({ busy: false, job: null, removing: "kokoro" }), true);
+  assert.equal(libraryLocked({ busy: false, job: null, removing: "translator" }), true);
+});
+
+test("rows: while the translator is being removed every library button is locked and no row says removing", () => {
+  const rows = rowsOf(status({ voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } }), [], { removing: "translator" });
+  assert.ok(rows.length > 0);
+  assert.ok(rows.every((r) => r.disabled && r.state !== "removing" && r.subtitle !== "removing"));
+});
+
 // A pair the person took off the picker stays off when a download that did not finish unsettles VieNeu.
 const QUICK = [HEART.id, BAO.id];
 const HIGHEST_READY = status({ voxcpm: { ...VOX_OK } });
@@ -574,6 +590,8 @@ test("no string states the VoxCPM2 download size: the row and its progress read 
   assert.equal(progressMessage(engineSaid), "Đang tải giọng VoxCPM2…");
   setLanguage("en");
   assert.equal(runtime(progressMessage(engineSaid)), "Downloading the VoxCPM2 voices…");
+  // Whichever way the sentence arrives, its English states no size.
+  assert.equal(runtime(engineSaid), "Downloading the VoxCPM2 voices…");
   setLanguage("vi");
   // Other models' sentences, and the runtime phase, pass through untouched.
   assert.equal(progressMessage("Đang tải bộ dịch (khoảng 1,1 GB)…"), "Đang tải bộ dịch (khoảng 1,1 GB)…");
@@ -613,4 +631,16 @@ test("the mock reports the runtime fields and has a state for 'weights whole, ru
   assert.match(state, /download_bytes: VOXCPM_RUNTIME_BYTES/);
   // A finished download leaves nothing to fetch.
   assert.match(source, /runtime: true, runtime_current: true, download_bytes: 0/);
+});
+
+// review N1: `rmtree` can fail partway, so "removed false" never says nothing was removed.
+test("a removal the engine did not finish says so, not that nothing was removed", () => {
+  setLanguage("en");
+  assert.equal(text("voicelib.not_removed"), "Could not finish removing. Try again later.");
+  setLanguage("vi");
+  assert.equal(text("voicelib.not_removed"), "Chưa xóa xong. Thử lại sau.");
+  // The failed switch still did remove nothing, and says so.
+  setLanguage("en");
+  assert.match(text("voicelib.switch_failed"), /nothing was removed/);
+  setLanguage("vi");
 });

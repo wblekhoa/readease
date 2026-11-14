@@ -126,19 +126,29 @@ function buildName(build: string): string {
   return text(build === "fp32" ? "voicelib.build_fp32" : "voicelib.build_int8");
 }
 
+/** What is being removed: a library, or ReadEase's translator (which has no row here). */
+export type RemovalId = LibraryId | "translator";
+
+/** Whether anything runs that a download or a removal must not run under: a
+ * reading or an export, a download, or a removal (the translator's included).
+ * One rule for the row buttons, the translator row and the confirm's Xóa. */
+export function libraryLocked(input: { busy: boolean; job: JobRef | null; removing: RemovalId | null }): boolean {
+  return input.busy || input.job !== null || input.removing !== null;
+}
+
 export function libraryRows(input: {
   status: ModelStatus | null;
   voices: readonly Voice[];
   job: JobRef | null;
-  /** The library being removed right now, if any. */
-  removing: LibraryId | null;
+  /** What is being removed right now, if anything. */
+  removing: RemovalId | null;
   /** A reading or an export runs: nothing is fetched or removed under it. */
   busy: boolean;
 }): LibraryRow[] {
   const { status, voices, job, removing, busy } = input;
   if (!status) return [];
   const downloading = libraryOfJob(job, status);
-  const disabled = busy || job !== null || removing !== null;
+  const disabled = libraryLocked({ busy, job, removing });
   const rows: LibraryRow[] = [];
   for (const id of LIBRARY_IDS) {
     const base = { id, cancel: false, use: false, inUse: false, disabled };

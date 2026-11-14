@@ -45,6 +45,7 @@ export function VoiceLibraryRows({
   const { title, used } = libraryHeading(rows);
   return (
     <GroupedSection
+      anchor="voice-libraries"
       title={<>{title}{used && <span className="font-normal normal-case"> · {used}</span>}</>}
     >
       {rows.map((row) => (
@@ -132,10 +133,14 @@ export function VoiceLibraryRemoveDialog({
   opener,
   onCancel,
   onConfirm,
+  blocked = false,
 }: {
   copy: RemoveCopy;
   /** The Remove button that asked. */
   opener?: HTMLElement | null;
+  /** A reading, an export, a download or a removal runs, perhaps one that
+   * began after the dialog opened: Xóa is locked, with the reason as its title. */
+  blocked?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -165,7 +170,13 @@ export function VoiceLibraryRemoveDialog({
         ))}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button autoFocus onClick={cancel}>{text("voicelib.cancel")}</Button>
-          <Button variant="danger" onClick={onConfirm}>{text("model.remove")}</Button>
+          <Button
+            variant="danger"
+            onClick={onConfirm}
+            {...(blocked ? { disabled: true, title: text("voicelib.busy") } : {})}
+          >
+            {text("model.remove")}
+          </Button>
         </div>
       </Surface>
     </>

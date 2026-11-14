@@ -12,6 +12,7 @@ import { text } from "../i18n";
 import { Button, Notice } from "./controls";
 import { ChevronDownIcon } from "./icons";
 import type { Models } from "./useModels";
+import { libraryLocked } from "./voiceLibrary";
 import { GroupedRow, GroupedSection } from "./patterns";
 import { resolvedProvider, translatorReady, type TranslationSettings, type TranslatorFound as Found } from "./translation";
 
@@ -70,10 +71,11 @@ export function TranslationSources({ settings, summary, onOpenSettings, disabled
     : found[chosen];
   const ready = translatorReady({ ...settings, provider: chosen }, chosenFound);
   const checking = chosenFound.state === "checking";
-  const busy = models.job !== null || reading;
+  // A download, a reading or a removal (this row's own included) locks both buttons.
+  const busy = libraryLocked({ busy: reading, job: models.job, removing: models.removing?.id ?? null });
   return (
     <>
-    <GroupedSection title={text("hub.section_translation")}>
+    <GroupedSection anchor="translation" title={text("hub.section_translation")}>
       <GroupedRow
         title={
           <span className="inline-flex items-center gap-2">

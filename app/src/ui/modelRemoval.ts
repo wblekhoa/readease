@@ -23,7 +23,7 @@ export type RemovalCalls = {
 
 export type RemovalOutcome =
   | { kind: "removed" }
-  /** The engine answered and removed nothing. */
+  /** The engine answered `removed: false`: it could not finish (part of the files may be gone). */
   | { kind: "not_removed" }
   /** The switch to the other build failed: nothing was removed. `restored`
    * says whether setting the precision back and restarting worked. */
