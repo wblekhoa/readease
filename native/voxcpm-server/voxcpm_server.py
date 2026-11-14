@@ -5,17 +5,23 @@ are large and only the readers who choose a VoxCPM2 voice download them; the
 engine sidecar starts it on the first such sentence.
 
     voxcpm-server <model directory>
+    voxcpm-server --version
 
-Writes one JSON line when ready, `{"ready": true, "metal": bool}`, then reads
+`--version` prints VERSION and exits without loading a model. Otherwise it
+writes one JSON line when ready, `{"ready": true, "metal": bool, "version":
+str}`, then reads
 one JSON request per line on stdin:
 
     {"text": str, "ref_audio": path, "ref_text": str, "out": path}
 
 and answers each with one JSON line, `{"ok": true, "samples": n}` once `out`
 holds the sentence as raw little-endian float32 mono at 48 kHz, or
-`{"ok": false, "error": str}`. Only those lines go to stdout; anything the
-libraries print goes to stderr. Never touches the network: the weights are the
-ones the engine downloaded and checked.
+`{"ok": false, "error": str}`. A sentence the model speaks in several
+segments is one `out` file, the segments joined in order. Only those lines
+travel on the channel, a private duplicate of file descriptor 1; descriptor 1
+itself points at stderr from the first moment, so anything the libraries print,
+Python or native, lands in the log and cannot corrupt a reply. Never touches
+the network: the weights are the ones the engine downloaded and checked.
 """
 
 import json
@@ -24,12 +30,24 @@ import sys
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
+#: The runtime's version. The engine pins one (speech/voxcpm/runtime.py,
+#: RUNTIME_VERSION) and refuses any other; a test keeps the two equal, since
+#: this frozen file cannot import the engine. Change it with every runtime
+#: build that is published.
+VERSION = "1"
+
 
 def main() -> int:
+    if sys.argv[1:] == ["--version"]:
+        print(VERSION)  # before any heavy import: the installer runs this
+        return 0
     if len(sys.argv) != 2:
-        print("usage: voxcpm-server <model directory>", file=sys.stderr)
+        print("usage: voxcpm-server <model directory> | --version", file=sys.stderr)
         return 2
-    channel = sys.stdout
+    # Before any import that could print: replies get a private duplicate of
+    # fd 1, and fd 1 itself (what native code writes to) becomes stderr.
+    channel = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
     sys.stdout = sys.stderr  # libraries print progress; the channel stays clean
 
     import mlx.core as mx
@@ -41,16 +59,22 @@ def main() -> int:
         channel.flush()
 
     model = load(sys.argv[1])
-    say({"ready": True, "metal": bool(mx.metal.is_available())})
+    say({"ready": True, "metal": bool(mx.metal.is_available()), "version": VERSION})
     for line in sys.stdin:
         try:
             request = json.loads(line)
-            result = next(model.generate(
-                str(request["text"]),
-                ref_audio=str(request["ref_audio"]),
-                ref_text=str(request["ref_text"]),
-            ))
-            audio = np.asarray(result.audio, dtype="<f4").reshape(-1)
+            # A long sentence comes back in several segments: all of them.
+            segments = [
+                np.asarray(result.audio, dtype="<f4").reshape(-1)
+                for result in model.generate(
+                    str(request["text"]),
+                    ref_audio=str(request["ref_audio"]),
+                    ref_text=str(request["ref_text"]),
+                )
+            ]
+            if not segments:
+                raise ValueError("the model returned no audio")
+            audio = np.concatenate(segments)
             audio.tofile(str(request["out"]))
             say({"ok": True, "samples": int(audio.size)})
         except Exception as error:  # noqa: BLE001 - one bad sentence must not end the server

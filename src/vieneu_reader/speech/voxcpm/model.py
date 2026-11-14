@@ -31,6 +31,16 @@ MODEL_FILES: tuple[tuple[str, str, int], ...] = (
     ("tokenizer_config.json", "466575c55f0cf49530666c2e46ed14f26237dbd227ba7f4bb3bbec93df90edfc", 4_952),
 )
 MODEL_DIRECTORY = "voxcpm2-8bit-mlx"
+# What a failed download or install says. Each is already in the shell's
+# translation table (app/src/i18n.ts); the runtime install reuses them.
+MISMATCH_MESSAGE = "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại."
+FAILED_MESSAGE = "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại."
+DISK_MESSAGE = (
+    "Máy đã hết dung lượng trống nên chưa tải xong giọng đọc. "
+    "Hãy giải phóng bớt dung lượng rồi thử lại."
+)
+START_MESSAGE = "Không khởi động được giọng VoxCPM2."
+NO_RUNTIME_MESSAGE = "Máy này chưa có bộ chạy giọng VoxCPM2, nên chưa tải giọng được."
 _READY_MARKER = "ready.sha256"
 _READY = "Giọng VoxCPM2 đã sẵn sàng."
 #: A "16 GB" Mac reports exactly 16 GiB.
@@ -101,6 +111,23 @@ class VoxcpmModel:
         target = self.path / name
         return target.is_file() and target.stat().st_size == size and _sha256(target) == sha256
 
+    def remaining_bytes(self) -> int:
+        """Bytes still to fetch: the pinned files not on disk at their size.
+        Sizes only, never a hash - the status asks this on every poll, and
+        hashing 3.2 GB each time would be the cost of looking."""
+
+        if self.is_model_ready:
+            return 0
+        total = 0
+        for name, _, size in MODEL_FILES:
+            try:
+                whole = (self.path / name).stat().st_size == size
+            except OSError:
+                whole = False
+            if not whole:
+                total += size
+        return total
+
     def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
         if self.is_model_ready:
             # A cut-off file left beside whole weights is still 3.2 GB.
@@ -121,13 +148,9 @@ class VoxcpmModel:
                     self._file_fetcher(_url(name), self.path / name, sha256, report)
                 except EnglishModelError as error:
                     # The shared fetcher's only own error: the hash did not match.
-                    raise VoxcpmModelError(
-                        "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại."
-                    ) from error
+                    raise VoxcpmModelError(MISMATCH_MESSAGE) from error
                 except Exception as error:  # a cancel is a BaseException and passes through
-                    raise VoxcpmModelError(
-                        "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại."
-                    ) from error
+                    raise VoxcpmModelError(FAILED_MESSAGE) from error
             done += size
             progress_callback(0.98 * done / total, downloading)
         marker = self.path / _READY_MARKER

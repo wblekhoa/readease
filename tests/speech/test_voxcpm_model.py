@@ -128,6 +128,23 @@ class VoxcpmModelTests(unittest.TestCase):
         self.assertFalse(voxcpm.is_supported("x86_64", 64 * GIB))
         self.assertFalse(voxcpm.is_supported("arm64", None))
 
+    def test_remaining_bytes_is_what_is_not_on_disk_at_its_size_and_never_hashes(self):
+        model = voxcpm.VoxcpmModel(self.models)
+        total = sum(len(body) for body in self.payloads.values())
+        self.assertEqual(model.remaining_bytes(), total)
+        model.path.mkdir()
+        (model.path / "config.json").write_bytes(self.payloads["config.json"])
+        (model.path / "model.safetensors").write_bytes(b"cut")
+        self.assertEqual(model.remaining_bytes(), len(self.payloads["model.safetensors"]))
+        with mock.patch.object(voxcpm, "_sha256", side_effect=AssertionError("must not hash")):
+            self.assertEqual(model.remaining_bytes(), len(self.payloads["model.safetensors"]))
+
+    def test_remaining_bytes_is_zero_once_the_model_is_ready(self):
+        fetch, _ = self.fetcher(self.payloads)
+        model = voxcpm.VoxcpmModel(self.models, file_fetcher=fetch)
+        model.prepare_model(lambda *_: None)
+        self.assertEqual(model.remaining_bytes(), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
