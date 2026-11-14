@@ -1356,6 +1356,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsInstance(result["memory_bytes"], int)
         self.assertGreater(result["memory_bytes"], 1024 ** 3)
 
+    def test_model_status_leaves_out_whole_when_the_engine_cannot_say(self) -> None:
+        engine = FakeEngine()
+        engine.installed_builds = lambda: {"fp32": 625_000_000}
+        self.assertFalse(hasattr(engine, "builds_ready"))
+
+        result = run_server([{"id": 32, "method": "model.status"}], engine)[0]["result"]
+
+        self.assertNotIn("whole", result)
+        self.assertEqual(result["installed"], {"fp32": 625_000_000})
+
     def test_model_status_reports_which_builds_are_whole(self) -> None:
         engine = FakeEngine()
         engine.precision = "int8"

@@ -2961,19 +2961,24 @@ class _Session:
         ready = _is_ready(engine)
         precision = value_of("precision", None)
         builds = value_of("installed_builds", dict)
-        whole_builds = {
-            str(key): bool(flag) for key, flag in value_of("builds_ready", dict).items()
-        }
+        # An engine that cannot say which builds are whole sends no `whole`:
+        # an empty one would read as "none is".
+        whole_builds = (
+            {str(key): bool(flag) for key, flag in value_of("builds_ready", dict).items()}
+            if hasattr(engine, "builds_ready")
+            else None
+        )
         status: dict[str, Any] = {
             "ready": bool(ready),
             "precision": precision,
             "installed": {str(key): int(value) for key, value in builds.items()},
             # Which builds are whole (files, codec, ready marker), judged as
             # is_model_ready judges the build in use. Bytes alone cannot say.
-            "whole": whole_builds,
             # So the shell can suggest the lighter build on an 8 GB Mac.
             "memory_bytes": _physical_memory(),
         }
+        if whole_builds is not None:
+            status["whole"] = whole_builds
         english = self._english_engine
         if english is not None:
             status["english"] = {

@@ -245,11 +245,11 @@ test("build download note: with no build usable at all the note does not ask for
   try {
     const { calls } = restoring({ installed: { int8: 100 * MB } });
     setLanguage("vi");
-    assert.equal(await settleBuildDownload("cancelled", "fp32", "Đã huỷ tải. Bản đang dùng giữ nguyên.", calls), "Đã huỷ tải. Chưa có bản giọng tiếng Việt nào dùng được.");
-    assert.equal(await settleBuildDownload("failed", "fp32", "Không có mạng", calls), "Không có mạng. Chưa có bản giọng tiếng Việt nào dùng được.");
+    assert.equal(await settleBuildDownload("cancelled", "fp32", "Đã huỷ tải. Bản đang dùng giữ nguyên.", calls), "Đã huỷ tải. Chưa có bản VieNeu nào dùng được.");
+    assert.equal(await settleBuildDownload("failed", "fp32", "Không có mạng", calls), "Không có mạng. Chưa có bản VieNeu nào dùng được.");
     setLanguage("en");
-    assert.equal(await settleBuildDownload("cancelled", "fp32", "x", calls), "Download cancelled. No Vietnamese voice build is ready yet.");
-    assert.equal(await settleBuildDownload("failed", "fp32", "No network.", calls), "No network. No Vietnamese voice build is ready yet.");
+    assert.equal(await settleBuildDownload("cancelled", "fp32", "x", calls), "Download cancelled. No VieNeu build is ready yet.");
+    assert.equal(await settleBuildDownload("failed", "fp32", "No network.", calls), "No network. No VieNeu build is ready yet.");
   } finally {
     setLanguage("vi");
   }

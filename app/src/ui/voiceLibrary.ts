@@ -453,7 +453,7 @@ export function translatorRemoveCopy(status: ModelStatus): RemoveCopy {
 
 /** The status as it would stand with one library gone: its ready flag drops
  * along with its bytes, so "can anything still read" asks the right question. */
-function statusWithout(status: ModelStatus, id: LibraryId, spareStays: boolean): ModelStatus {
+export function statusWithout(status: ModelStatus, id: LibraryId, spareStays: boolean): ModelStatus {
   if (id === "kokoro") {
     return status.english ? { ...status, english: { ...status.english, ready: false, installed: 0 } } : status;
   }
@@ -463,7 +463,7 @@ function statusWithout(status: ModelStatus, id: LibraryId, spareStays: boolean):
   if (spareStays) return status;
   const installed = { ...status.installed };
   delete installed[buildOf(id)];
-  return { ...status, ready: false, installed };
+  return { ...status, ready: false, installed, ...(status.whole ? { whole: { ...status.whole, [buildOf(id)]: false } } : {}) };
 }
 
 /** The voice to read with after a removal changed the catalogue.

@@ -52,7 +52,7 @@ relations:
   partial (**Tải tiếp**), with only what is left to fetch ("Còn 85,7 MB" / "85.7 MB left"). A VieNeu build download that is
   cancelled or fails while the app runs puts the build used before back, with no action from the person, when that
   build is whole on disk; otherwise the engine stays on the partial build and the note asks the person to choose a build in the library
-  when another is whole, or says no Vietnamese build is ready yet when none is. The sizes shown are the ones the engine reports. Every row button is neutral: the accent stays for one action per screen
+  when another is whole, or says no VieNeu build is ready yet when none is. The sizes shown are the ones the engine reports. Every row button is neutral: the accent stays for one action per screen
   (**Bắt đầu đọc** on the first run). On a Mac with 8 GB of memory or less the Standard row reads "330 MB · Hợp máy
   8 GB" ("330 MB · Suits 8 GB Macs"). Buttons are disabled, with the reason as their title, while a download, a
   removal, a reading or an export runs.

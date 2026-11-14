@@ -6,6 +6,7 @@ import { runtime, setLanguage, TEXT, text, type TextKey } from "../src/i18n.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 import {
   buildWhole,
+  statusWithout,
   canSwitchBeforeRemove,
   featuredAfterArrival,
   jobAfterProgress,
@@ -821,4 +822,14 @@ test("whole: an older engine without the field falls back to the byte share, and
   assert.equal(buildWhole({ ...old, installed: { fp32: 100 * MB, int8: 331 * MB } }, "fp32"), false);
   // With the field, a missing key is not whole.
   assert.equal(buildWhole({ ...old, whole: { fp32: true } }, "int8"), false);
+});
+
+test("statusWithout: a removed VieNeu build is not whole either, when the status lists which are", () => {
+  const before = status({ installed: { fp32: 626 * MB, int8: 331 * MB }, whole: { fp32: true, int8: true } });
+  const after = statusWithout(before, "vieneu-fp32", false);
+  assert.equal(after.installed.fp32, undefined);
+  assert.equal(after.whole?.fp32, false, "the removed build");
+  assert.equal(after.whole?.int8, true, "the other build is left alone");
+  assert.equal(buildWhole(after, "fp32"), false);
+  assert.equal(statusWithout(status(), "vieneu-fp32", false).whole, undefined, "no list in, none out");
 });
