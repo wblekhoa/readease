@@ -1,0 +1,113 @@
+/** RE-VOICE-020: removing a library, the VieNeu build in use included.
+ *
+ * The engine calls are passed in, so each step can be made to fail and the
+ * order of what was asked of the engine can be read back. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
+import type { ModelStatus } from "../src/ui/readingSources.ts";
+
+const MB = 1_000_000;
+const BOTH: ModelStatus = { ready: true, precision: "fp32", installed: { fp32: 626 * MB, int8: 331 * MB } };
+const ALONE: ModelStatus = { ready: true, precision: "fp32", installed: { fp32: 626 * MB } };
+
+type Step = "set_precision" | "restart" | "status" | "remove";
+
+/** Fake engine calls: a log of what was asked, and a step that fails. */
+function engine(options: {
+  fail?: Step;
+  /** Fails only the n-th call of `fail` (1-based); every call when absent. */
+  failAt?: number;
+  after?: ModelStatus;
+  removed?: boolean;
+  failRollback?: boolean;
+} = {}) {
+  const log: string[] = [];
+  const seen: Record<string, number> = {};
+  const step = (name: Step, detail = "") => {
+    log.push(detail ? `${name}:${detail}` : name);
+    seen[name] = (seen[name] ?? 0) + 1;
+    const rollingBack = name !== "remove" && log.filter((entry) => entry.startsWith("set_precision")).length > 1;
+    if (options.failRollback && rollingBack) throw new Error(`${name} failed`);
+    if (options.fail === name && (options.failAt === undefined || options.failAt === seen[name])) {
+      throw new Error(`${name} failed`);
+    }
+  };
+  const calls: RemovalCalls = {
+    setPrecision: async (precision) => step("set_precision", precision),
+    restart: async () => step("restart"),
+    status: async () => {
+      step("status");
+      return options.after ?? { ...BOTH, precision: "int8" };
+    },
+    remove: async (params) => {
+      step("remove", Object.values(params).join(","));
+      return { removed: options.removed ?? true };
+    },
+    onRestarting: () => log.push("message:restarting"),
+  };
+  return { calls, log };
+}
+
+test("removal: the VieNeu build in use goes after the other build takes over and comes up ready", async () => {
+  const { calls, log } = engine();
+  assert.deepEqual(await removeModel("vieneu-fp32", BOTH, calls), { kind: "removed" });
+  assert.deepEqual(log, ["set_precision:int8", "message:restarting", "restart", "status", "remove:fp32"]);
+});
+
+test("removal: a build not in use, another library, or the translator is removed directly", async () => {
+  for (const [id, param] of [["vieneu-int8", "int8"], ["kokoro", "english"], ["voxcpm", "voxcpm"], ["translator", "translator"]] as const) {
+    const { calls, log } = engine();
+    assert.deepEqual(await removeModel(id, BOTH, calls), { kind: "removed" }, id);
+    assert.deepEqual(log, [`remove:${param}`], id);
+  }
+  // The build in use with no other build on disk: no switch, a plain removal.
+  const { calls, log } = engine();
+  assert.deepEqual(await removeModel("vieneu-fp32", ALONE, calls), { kind: "removed" });
+  assert.deepEqual(log, ["remove:fp32"]);
+});
+
+test("removal: a spare build that is not whole on disk is not switched to", async () => {
+  const cut = { ...BOTH, installed: { fp32: 626 * MB, int8: 120 * MB } };
+  const { calls, log } = engine();
+  await removeModel("vieneu-fp32", cut, calls);
+  assert.deepEqual(log, ["remove:fp32"]);
+});
+
+const ROLLBACK = ["set_precision:fp32", "restart"];
+for (const [point, options] of [
+  ["setting the precision fails", { fail: "set_precision" as const, failAt: 1 }],
+  ["the restart fails", { fail: "restart" as const, failAt: 1 }],
+  ["the status cannot be read", { fail: "status" as const }],
+  ["the other build does not come up ready", { after: { ...BOTH, precision: "int8", ready: false } }],
+  ["the engine comes back on the old build", { after: BOTH }],
+] as const) {
+  test(`removal: when ${point}, the precision is set back, the engine restarted and nothing removed`, async () => {
+    const { calls, log } = engine(options);
+    assert.deepEqual(await removeModel("vieneu-fp32", BOTH, calls), { kind: "switch_failed", restored: true });
+    assert.ok(!log.some((entry) => entry.startsWith("remove")), `nothing removed: ${log.join(" ")}`);
+    assert.deepEqual(log.slice(-ROLLBACK.length), ROLLBACK, `rolled back: ${log.join(" ")}`);
+  });
+}
+
+test("removal: a rollback that fails too still removes nothing and says it was not restored", async () => {
+  const { calls, log } = engine({ fail: "restart", failAt: 1, failRollback: true });
+  assert.deepEqual(await removeModel("vieneu-fp32", BOTH, calls), { kind: "switch_failed", restored: false });
+  assert.ok(!log.some((entry) => entry.startsWith("remove")));
+});
+
+test("removal: the engine answering removed:false is told apart from a removal", async () => {
+  const { calls } = engine({ removed: false });
+  assert.deepEqual(await removeModel("voxcpm", BOTH, calls), { kind: "not_removed" });
+  const after = engine({ removed: false });
+  assert.deepEqual(await removeModel("translator", BOTH, after.calls), { kind: "not_removed" });
+});
+
+test("removal: a remove that throws after a good switch reports the error and keeps the switch", async () => {
+  const { calls, log } = engine({ fail: "remove" });
+  const outcome = await removeModel("vieneu-fp32", BOTH, calls);
+  assert.equal(outcome.kind, "failed");
+  // Both builds are still whole: the engine stays on the one that came up ready.
+  assert.deepEqual(log, ["set_precision:int8", "message:restarting", "restart", "status", "remove:fp32"]);
+});

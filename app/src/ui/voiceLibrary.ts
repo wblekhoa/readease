@@ -210,15 +210,29 @@ export function librariesForLanguage(language: Language, voices: readonly Voice[
     id === "kokoro" ? language === "en" : id === "voxcpm" ? voxcpm : language === "vi");
 }
 
+/** Whether a VieNeu build looks whole on disk. `model.status` carries a
+ * ready marker for the configured build only, so the spare is judged by its
+ * bytes: at least nine tenths of what its download weighs. A cut-off download
+ * stays under that; the readiness check after the switch is the real guard. */
+const WHOLE_SHARE = 0.9;
+function buildWhole(status: ModelStatus, build: "fp32" | "int8"): boolean {
+  return (status.installed[build] ?? 0) >= VIENEU_BYTES[build] * WHOLE_SHARE;
+}
+
+/** The other VieNeu build when it could read in place of `build`, else null. */
+function spareFor(status: ModelStatus, build: "fp32" | "int8"): "fp32" | "int8" | null {
+  const other = otherBuild(build);
+  return buildWhole(status, other) ? other : null;
+}
+
 /** Removing the VieNeu build the engine is configured for: the other build
  * has to take over first (set precision, restart), and only if it is whole on
- * disk. Returns that other build, or null when the removal is a plain one. A
- * file under a megabyte is not a build. The caller re-reads the status after
- * the restart and removes only if the other build came up ready. */
+ * disk. Returns that other build, or null when the removal is a plain one.
+ * The removal re-reads the status after the restart and removes only if the
+ * other build came up ready (`modelRemoval.ts`). */
 export function canSwitchBeforeRemove(status: ModelStatus, build: string): "fp32" | "int8" | null {
-  if (status.precision !== build) return null;
-  const other = otherBuild(build);
-  return onDisk(status.installed[other]) ? other : null;
+  if (status.precision !== build || (build !== "fp32" && build !== "int8")) return null;
+  return spareFor(status, build);
 }
 
 /** The quick picker after the status moved: each engine that just arrived -
@@ -318,9 +332,8 @@ export function removeDialogCopy(input: {
   const row = libraryRows({ status, voices, job: null, removing: null, busy: false }).find((r) => r.id === id);
   const engine = libraryEngine(id);
   const own = voices.filter((voice) => engineOf(voice) === engine);
-  // Another VieNeu build on disk keeps the voices reading, so nothing is lost.
-  const spareBuild = engine === "vieneu" && onDisk(status.installed[otherBuild(buildOf(id))])
-    ? otherBuild(buildOf(id)) : null;
+  // Another whole VieNeu build keeps the voices reading, so nothing is lost.
+  const spareBuild = engine === "vieneu" ? spareFor(status, buildOf(id)) : null;
   const lostVoices = spareBuild ? [] : own;
   const after = statusWithout(status, id, spareBuild !== null);
   const left = voices.filter((voice) => !lostVoices.includes(voice));

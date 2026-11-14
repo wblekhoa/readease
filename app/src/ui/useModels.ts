@@ -14,7 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
-import { canSwitchBeforeRemove } from "./voiceLibrary";
+import { removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
 
 export type ModelJob = {
   /** Which language's model, when this app started the download; null for
@@ -47,6 +47,26 @@ export type Models = {
   /** Remove one library. Only ever called from the confirm dialog. */
   removeLibrary: (id: LibraryId) => Promise<void>;
 };
+
+/** The engine calls a removal makes, through the shell. */
+function engineCalls(): RemovalCalls {
+  const request = <T,>(method: string, params: Record<string, string>) =>
+    invoke<{ result: T }>("engine_request", { method, params }).then((reply) => reply?.result);
+  return {
+    setPrecision: (precision) => request("model.set_precision", { precision }),
+    restart: () => invoke("restart_engine"),
+    status: () => request<ModelStatus>("model.status", {}),
+    remove: (params) => request<{ removed?: boolean }>("model.remove_build", params),
+  };
+}
+
+/** What the person is told after a removal; nothing when it went. */
+function noteFor(outcome: RemovalOutcome): string | null {
+  if (outcome.kind === "switch_failed") return text("voicelib.switch_failed");
+  if (outcome.kind === "not_removed") return text("voicelib.not_removed");
+  if (outcome.kind === "failed") return engineMessage(outcome.error);
+  return null;
+}
 
 export function useModels(): Models {
   const [status, setStatus] = useState<ModelStatus | null>(null);
@@ -140,13 +160,9 @@ export function useModels(): Models {
 
   const removeTranslator = useCallback(async () => {
     setNote(null);
-    try {
-      await invoke("engine_request", { method: "model.remove_build", params: { engine: "translator" } });
-    } catch (error) {
-      setNote(engineMessage(error));
-    }
+    setNote(noteFor(await removeModel("translator", status, engineCalls())));
     refresh();
-  }, [refresh]);
+  }, [status, refresh]);
 
   // The download's own word (16/09). It used to be the reading's stop,
   // which also served a Dừng pressed while a download ran - and cancelled
@@ -168,34 +184,16 @@ export function useModels(): Models {
   }, []);
 
   /* One removal, whichever library. The VieNeu build the engine is set to is
-     the one case with steps: the other build takes over first (set the
-     precision, restart), and the old one goes only if the other came up
-     ready - a Mac is never left with a build that cannot load. */
+     the one case with steps; `removeModel` owns them and their rollback. */
   const removeLibrary = useCallback(async (id: LibraryId) => {
     setNote(null);
     setRemoving({ id, message: null });
     try {
-      if (id === "kokoro") {
-        await invoke("engine_request", { method: "model.remove_build", params: { engine: "english" } });
-      } else if (id === "voxcpm") {
-        await invoke("engine_request", { method: "model.remove_build", params: { engine: "voxcpm" } });
-      } else {
-        const build = id === "vieneu-fp32" ? "fp32" : "int8";
-        const other = status ? canSwitchBeforeRemove(status, build) : null;
-        if (other) {
-          await invoke("engine_request", { method: "model.set_precision", params: { precision: other } });
-          setRemoving({ id, message: text("model.restarting") });
-          await invoke("restart_engine");
-          const now = await invoke<{ result: ModelStatus }>("engine_request", { method: "model.status", params: {} });
-          if (!now.result.ready || now.result.precision !== other) {
-            setNote(text("voicelib.switch_failed"));
-            return;
-          }
-        }
-        await invoke("engine_request", { method: "model.remove_build", params: { precision: build } });
-      }
-    } catch (error) {
-      setNote(engineMessage(error));
+      const outcome = await removeModel(id, status, {
+        ...engineCalls(),
+        onRestarting: () => setRemoving({ id, message: text("model.restarting") }),
+      });
+      setNote(noteFor(outcome));
     } finally {
       setRemoving(null);
       refresh();

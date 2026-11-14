@@ -1,0 +1,80 @@
+/** Removing a library or the translator, in the order the engine needs.
+ *
+ * One case has steps: the VieNeu build the engine is configured for, while
+ * the other build is whole on disk. The other build takes over first (set the
+ * precision, restart, check it came up ready) and only then does the old one
+ * go. If any step of that switch fails, the precision is set back, the engine
+ * restarted and nothing is removed - a Mac is never left configured for a
+ * build that cannot load (RE-VOICE-020). The engine calls are parameters, so
+ * every failure point has a test without a shell.
+ */
+import type { LibraryId, ModelStatus } from "./readingSources.ts";
+import { canSwitchBeforeRemove } from "./voiceLibrary.ts";
+
+export type RemovalCalls = {
+  setPrecision: (precision: string) => Promise<unknown>;
+  restart: () => Promise<unknown>;
+  status: () => Promise<ModelStatus>;
+  /** `model.remove_build` with these params; the engine answers `{removed}`. */
+  remove: (params: Record<string, string>) => Promise<{ removed?: boolean } | null | undefined>;
+  /** The switch has started restarting the engine (the row says so). */
+  onRestarting?: () => void;
+};
+
+export type RemovalOutcome =
+  | { kind: "removed" }
+  /** The engine answered and removed nothing. */
+  | { kind: "not_removed" }
+  /** The switch to the other build failed: nothing was removed. `restored`
+   * says whether setting the precision back and restarting worked. */
+  | { kind: "switch_failed"; restored: boolean }
+  /** The removal itself threw. After a good switch the engine stays on the
+   * other build, which came up ready; both builds are still on disk. */
+  | { kind: "failed"; error: unknown };
+
+export type RemovalTarget = LibraryId | "translator";
+
+function paramsOf(target: RemovalTarget): Record<string, string> {
+  if (target === "translator") return { engine: "translator" };
+  if (target === "kokoro") return { engine: "english" };
+  if (target === "voxcpm") return { engine: "voxcpm" };
+  return { precision: target === "vieneu-fp32" ? "fp32" : "int8" };
+}
+
+/** Put the engine back on the build it was on. False when that failed too. */
+async function rollBack(build: string, calls: RemovalCalls): Promise<boolean> {
+  try {
+    await calls.setPrecision(build);
+    await calls.restart();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function removeModel(
+  target: RemovalTarget,
+  status: ModelStatus | null,
+  calls: RemovalCalls,
+): Promise<RemovalOutcome> {
+  const params = paramsOf(target);
+  const build = params.precision;
+  const other = build && status ? canSwitchBeforeRemove(status, build) : null;
+  if (build && other) {
+    try {
+      await calls.setPrecision(other);
+      calls.onRestarting?.();
+      await calls.restart();
+      const now = await calls.status();
+      if (!now.ready || now.precision !== other) throw new Error("the other build did not come up ready");
+    } catch {
+      return { kind: "switch_failed", restored: await rollBack(build, calls) };
+    }
+  }
+  try {
+    const answer = await calls.remove(params);
+    return answer?.removed === false ? { kind: "not_removed" } : { kind: "removed" };
+  } catch (error) {
+    return { kind: "failed", error };
+  }
+}

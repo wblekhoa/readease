@@ -354,6 +354,14 @@ test("when a remove may switch the build first: only with the other build on dis
   assert.equal(canSwitchBeforeRemove(both, "int8"), null, "the build not in use is just removed");
   assert.equal(canSwitchBeforeRemove(status(), "fp32"), null, "no other build on disk: remove directly");
   assert.equal(canSwitchBeforeRemove(status({ installed: { fp32: 626 * MB, int8: 900 } }), "fp32"), null, "a stray file is not a build");
+  assert.equal(canSwitchBeforeRemove(status({ installed: { fp32: 626 * MB, int8: 120 * MB } }), "fp32"), null, "a cut-off download is not a build");
+});
+
+test("dialog: a spare build that is not whole is not promised; its voices are counted as lost", () => {
+  const cut = status({ installed: { fp32: 626 * MB, int8: 120 * MB } });
+  const copy = copyOf("vieneu-fp32", cut, [DUC_TRI, NGOC_LINH], { ...NO_USE, selected: DUC_TRI.id });
+  assert.equal(copy.spare, null);
+  assert.equal(copy.lost, "2 giọng sẽ không dùng được.");
 });
 
 // RE-VOICE-022: the voice after a removal.

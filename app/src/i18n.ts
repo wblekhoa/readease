@@ -758,6 +758,7 @@ export const TEXT = {
     "Không chuyển được sang bản kia, nên chưa xóa.",
     "Could not switch to the other build, so nothing was removed.",
   ],
+  "voicelib.not_removed": ["Chưa xóa được. Thử lại sau.", "Nothing was removed. Try again later."],
   "voicelib.busy": ["Chờ việc đang chạy xong", "Wait for the current task to finish"],
   "voicelib.name_fp32": ["VieNeu Cao nhất", "VieNeu Highest"],
   "voicelib.name_int8": ["VieNeu Tiêu chuẩn", "VieNeu Standard"],
