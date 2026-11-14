@@ -18,6 +18,7 @@ import {
   rowSubtitle,
   translationInUse,
   translatorRemoveCopy,
+  vieneuReady,
   voiceAfterRemoval,
   voicesInUse,
   type LibraryRow,
@@ -450,6 +451,50 @@ test("featured voices: VieNeu arriving adds its pair, a switch between its build
   );
   // The person took the pair off; a precision switch is not an arrival.
   assert.equal(featuredAfterArrival({ shortlist: [HEART.id], before: fp32, after: int8, chosen: true }), null);
+});
+
+// A pair the person took off the picker stays off when a download that did not finish unsettles VieNeu.
+const QUICK = [HEART.id, BAO.id];
+const HIGHEST_READY = status({ voxcpm: { ...VOX_OK } });
+// "Tải" on Standard sets the precision to int8 and restarts: int8 is not here, so nothing is ready.
+const STANDARD_STARTED: ModelStatus = { ...HIGHEST_READY, ready: false, precision: "int8" };
+
+test("featured voices: a cancelled Standard download then a switch back is not VieNeu arriving", () => {
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: QUICK, before: STANDARD_STARTED, after: HIGHEST_READY, chosen: true, lastVieneu: HIGHEST_READY }),
+    null,
+  );
+  // The same after a finished Standard download.
+  const bothHere: ModelStatus = { ...HIGHEST_READY, precision: "int8", installed: { fp32: 626 * MB, int8: 331 * MB } };
+  assert.equal(
+    featuredAfterArrival({ shortlist: QUICK, before: STANDARD_STARTED, after: bothHere, chosen: true, lastVieneu: HIGHEST_READY }),
+    null,
+  );
+  // Without the memory the pair would come back: what the memory is for.
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: QUICK, before: STANDARD_STARTED, after: HIGHEST_READY, chosen: true }),
+    [...QUICK, DUC_TRI.id, NGOC_LINH.id],
+  );
+});
+
+test("featured voices: VieNeu removed from the disk and downloaded again does bring its pair", () => {
+  const gone: ModelStatus = { ...HIGHEST_READY, ready: false, installed: {} };
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: QUICK, before: gone, after: HIGHEST_READY, chosen: true, lastVieneu: HIGHEST_READY }),
+    [...QUICK, DUC_TRI.id, NGOC_LINH.id],
+  );
+});
+
+test("vieneuReady: a VieNeu build is ready only while the engine is configured for it", () => {
+  assert.equal(vieneuReady(HIGHEST_READY), true);
+  assert.equal(vieneuReady(STANDARD_STARTED), false);
+  assert.equal(vieneuReady({ ...HIGHEST_READY, precision: null }), false);
+});
+
+// Re-running the effect on a new shortlist with the same status finds no arrival.
+test("featured voices: the same status twice is no arrival, whatever the list", () => {
+  const voxcpmIn = status({ voxcpm: { ...VOX_OK, ready: true, weights_ready: true, installed: VOX_BYTES } });
+  assert.equal(featuredAfterArrival({ shortlist: [HEART.id], before: voxcpmIn, after: voxcpmIn, chosen: true, lastVieneu: HIGHEST_READY }), null);
 });
 
 // RE-VOICE-020: the translation voice counts as in use only while translation is on.

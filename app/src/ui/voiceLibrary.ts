@@ -267,22 +267,36 @@ export function canSwitchBeforeRemove(status: ModelStatus, build: string): "fp32
   return spareFor(status, build);
 }
 
+/** A VieNeu build is ready: the engine is configured for one and says so. */
+export function vieneuReady(status: ModelStatus): boolean {
+  return libraryReady(status, "vieneu-fp32") || libraryReady(status, "vieneu-int8");
+}
+
 /** The quick picker after the status moved: each engine that just arrived -
  * none of its libraries ready before, one ready now - brings its featured
- * pair (RE-VOICE-021). A switch between VieNeu's builds is not an arrival.
- * Ids of a library that is not here stay stored and hidden; nothing is ever
- * dropped. Null when the list would not change, or when it was never chosen:
- * the starting seed already holds every listed engine's pair then. */
+ * pair (RE-VOICE-021). A switch between VieNeu's builds is not an arrival,
+ * and neither is a build that comes back after a download that did not
+ * finish: starting a Standard download sets the precision to it and restarts,
+ * so VieNeu reads "not ready" until the person switches back or the download
+ * ends. `lastVieneu` is the last status in which a VieNeu build was ready;
+ * while some VieNeu build is still on disk, VieNeu counts as having been
+ * there. Ids of a library that is not here stay stored and hidden; nothing is
+ * ever dropped. Null when the list would not change, or when it was never
+ * chosen: the starting seed already holds every listed engine's pair then. */
 export function featuredAfterArrival(input: {
   shortlist: readonly string[];
   before: ModelStatus | null;
   after: ModelStatus | null;
   /** The person has a list of their own (stored or edited). */
   chosen: boolean;
+  /** The last status in which a VieNeu build was ready, if any. */
+  lastVieneu?: ModelStatus | null;
 }): string[] | null {
-  const { shortlist, before, after, chosen } = input;
+  const { shortlist, before, after, chosen, lastVieneu = null } = input;
   if (!chosen || !before || !after) return null;
   const readyBefore = new Set(LIBRARY_IDS.filter((id) => libraryReady(before, id)).map(libraryEngine));
+  // VieNeu was here and its files still are: it unsettled, it did not arrive.
+  if (lastVieneu && vieneuReady(lastVieneu) && Object.values(before.installed).some(onDisk)) readyBefore.add("vieneu");
   const arrived = [...new Set(librariesJustReady(before, after).map(libraryEngine))]
     .filter((engine) => !readyBefore.has(engine));
   const next = arrived.reduce((ids, engine) => addFeatured(ids, engine), [...shortlist]);

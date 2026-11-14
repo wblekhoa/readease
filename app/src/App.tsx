@@ -38,7 +38,7 @@ import {
 } from "./ui/SettingsPanel";
 import { VoicesPanel } from "./ui/VoicesPanel";
 import { VoiceLibraryRemoveDialog } from "./ui/VoiceLibrary.tsx";
-import { featuredAfterArrival, removeDialogCopy, translationInUse, translatorRemoveCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
+import { featuredAfterArrival, removeDialogCopy, translationInUse, translatorRemoveCopy, vieneuReady, voiceAfterRemoval } from "./ui/voiceLibrary";
 import type { RemovalTarget } from "./ui/modelRemoval";
 import { PronunciationsPanel } from "./ui/PronunciationsPanel";
 import { readPronunciations } from "./ui/pronunciations";
@@ -375,6 +375,11 @@ export default function App() {
   /* The model status the last time it was looked at: a library that goes
      from not ready to ready brings its featured pair onto the quick picker. */
   const previousStatus = useRef<ModelStatus | null>(null);
+  /* The last status in which a VieNeu build was ready: a Standard download
+     that is cancelled or fails leaves VieNeu "not ready" for a while, and the
+     build coming back is not an arrival (the person may have taken its pair
+     off the quick picker). */
+  const lastVieneuStatus = useRef<ModelStatus | null>(null);
   // One chrome popover at a time, including openers exempted by useDismiss.
   // Closing an outgoing Presence must not dismiss the panel replacing it.
   type ReaderPanel = "voice" | "translation" | "reading" | "cost" | "export";
@@ -1378,9 +1383,13 @@ export default function App() {
     previousStatus.current = models.status;
     const stored = storedShortlist.current;
     const chosen = stored.touched || Boolean(stored.value);
-    const next = featuredAfterArrival({ shortlist, before, after: models.status, chosen });
+    const lastVieneu = lastVieneuStatus.current;
+    if (models.status && vieneuReady(models.status)) lastVieneuStatus.current = models.status;
+    const next = featuredAfterArrival({ shortlist, before, after: models.status, chosen, lastVieneu });
     if (next) rememberShortlist(next);
-  }, [models.status]);
+    // `shortlist` and `rememberShortlist` are read here, so a change of either
+    // runs this again: the status is then the one just seen, which is no arrival.
+  }, [models.status, shortlist, rememberShortlist]);
 
   /** Speak one sentence in a voice, so a choice can be heard before it is made.
    *
