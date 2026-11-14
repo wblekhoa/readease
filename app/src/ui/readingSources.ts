@@ -34,6 +34,9 @@ export type ModelStatus = {
   ready: boolean;
   precision: string | null;
   installed: Record<string, number>;
+  /** Per VieNeu build: whole by the engine's readiness checks (model files,
+   * codec, ready marker). Absent from an older engine: see `buildWhole`. */
+  whole?: Record<string, boolean>;
   /** This Mac's RAM; absent from an older engine. */
   memory_bytes?: number | null;
   /** Absent on an engine without the English model at all. */

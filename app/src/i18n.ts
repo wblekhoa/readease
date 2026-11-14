@@ -733,6 +733,8 @@ export const TEXT = {
   "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
   "model.cancelled_kept": ["Đã huỷ tải. Hãy chọn bản dùng trong Thư viện giọng.", "Download cancelled. Choose a build under Voice libraries."],
+  "model.cancelled_none": ["Đã huỷ tải. Chưa có bản giọng tiếng Việt nào dùng được.", "Download cancelled. No Vietnamese voice build is ready yet."],
+  "model.none_ready": ["Chưa có bản giọng tiếng Việt nào dùng được.", "No Vietnamese voice build is ready yet."],
   "model.choose_build": ["Hãy chọn bản dùng trong Thư viện giọng.", "Choose a build under Voice libraries."],
   "model.preparing": ["Đang tải giọng đọc…", "Downloading the voice…"],
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],

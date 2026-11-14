@@ -12,6 +12,16 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · Correction: every local voice loads onnxruntime, and whole means the engine says so
+- **Context**: the entry below says onnxruntime is imported for the English voices. VieNeu, Kokoro and the English
+  fallback all load it, when a voice is loaded rather than at engine start, so the switch covers all of them.
+  Separately, the voice library judged a VieNeu build whole by a byte share, which marked a cut-off build as on this Mac
+  and could read a whole Standard build as unfinished.
+- **Decision**: `model.status` carries `whole` (per build: its model files, the shared codec and its ready marker, the
+  checks `is_model_ready` runs), and the app uses it; the byte share stays only as the fallback for an older engine.
+- **Evidence**: `tests/speech/test_precision.py` (`WholeBuildTests`), `app/tests/voiceLibrary.test.ts` ("whole: ...").
+- **Reversal**: a new entry here.
+
 ## 2026-11-14 · onnxruntime's own telemetry is switched off in every engine process
 - **Context**: `PRIVACY.md` says ReadEase sends no telemetry, but the engine imports onnxruntime (English voices), and
   onnxruntime 1.29 starts its own usage reporting at import (the process goes from 1 to 3 threads). Crash reports show

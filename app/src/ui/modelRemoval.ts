@@ -88,7 +88,7 @@ export type DownloadEnd = "done" | "cancelled" | "failed";
 
 export type DownloadSettled =
   /** Nothing to put back: the download finished, or no switch was made. */
-  | { kind: "kept" }
+  | { kind: "kept"; /** The status was read and no VieNeu build is whole: nothing to choose. */ none?: boolean }
   | { kind: "restored" }
   /** Setting the precision back or the restart failed: the person is told. */
   | { kind: "restore_failed" };
@@ -106,15 +106,27 @@ export async function endBuildDownload(
   if (end === "done" || !previous) return { kind: "kept" };
   if (previous === "fp32" || previous === "int8") {
     const status = await calls.status().catch(() => null);
-    if (!status || !buildWhole(status, previous)) return { kind: "kept" };
+    if (!status) return { kind: "kept" };
+    if (!buildWhole(status, previous)) {
+      // No build to put back. With the other one whole too there is a build to choose; with neither, none.
+      return { kind: "kept", none: !(["fp32", "int8"] as const).some((build) => buildWhole(status, build)) };
+    }
   }
   return (await rollBack(previous, calls as RemovalCalls)) ? { kind: "restored" } : { kind: "restore_failed" };
+}
+
+/** The engine's message, closed with a mark, then the sentence after it. */
+function joined(note: string | null, sentence: string): string {
+  const said = note?.trim();
+  return said ? `${/[.!?…]$/.test(said) ? said : `${said}.`} ${sentence}` : sentence;
 }
 
 /** What the person reads when a build download that switched builds ends
  * without finishing. Set back: the note the end already had (the engine is
  * where it was). Kept: the engine stays on the build that was being fetched,
- * so the person is asked to choose a build. `note` is null for a failure the
+ * so the person is asked to choose a build, unless no build is whole at all
+ * (`none`): then the note says none is ready, as there is nothing to choose.
+ * `note` is null for a failure the
  * engine gave no message for. */
 export function downloadEndNote(
   settled: DownloadSettled,
@@ -124,10 +136,9 @@ export function downloadEndNote(
 ): string | null {
   if (settled.kind === "restore_failed") return text("model.restore_failed");
   if (settled.kind !== "kept" || !switched || end === "done") return note;
+  if (settled.none) return end === "cancelled" ? text("model.cancelled_none") : joined(note, text("model.none_ready"));
   if (end === "cancelled") return text("model.cancelled_kept");
-  // The engine's message may end without a mark: close it before the next sentence.
-  const said = note?.trim();
-  return said ? `${/[.!?…]$/.test(said) ? said : `${said}.`} ${text("model.choose_build")}` : text("model.choose_build");
+  return joined(note, text("model.choose_build"));
 }
 
 /** The note for a build download that ended without finishing: put the

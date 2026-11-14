@@ -18,8 +18,10 @@ from vieneu_reader.speech.preferences import (
 )
 from vieneu_reader.speech.vieneu import (
     CODEC_DIRECTORY,
+    CODEC_FILES,
     CODEC_REVISION,
     MODEL_DIRECTORY,
+    MODEL_FILES,
     DEFAULT_PRECISION,
     MODEL_REVISION,
     PRECISIONS,
@@ -165,6 +167,63 @@ class ExistingInstallTests(unittest.TestCase):
                     json.dumps(marker, sort_keys=True), encoding="utf-8"
                 )
                 self.assertFalse(self.engine("int8")._marker_matches())
+
+
+class WholeBuildTests(unittest.TestCase):
+    """Whether a build is whole is the engine's call: files, codec, marker."""
+
+    def setUp(self):
+        self.temp_dir = TemporaryDirectory()
+        self.models = Path(self.temp_dir.name) / "Models"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def engine(self, precision="int8"):
+        return VieNeuSpeechEngine(
+            self.models, sdk_factory=lambda **kwargs: None, precision=precision
+        )
+
+    def lay_down(self, precision, *, codec=True, marker=True, skip=None):
+        folder = self.models / MODEL_DIRECTORY / PRECISIONS[precision]
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in MODEL_FILES:
+            if name != skip:
+                (folder / name).write_bytes(b"x")
+        if codec:
+            root = self.models / CODEC_DIRECTORY
+            root.mkdir(parents=True, exist_ok=True)
+            for name in CODEC_FILES:
+                (root / name).write_bytes(b"x")
+        if marker:
+            self.engine(precision)._write_ready_marker()
+
+    def test_a_build_with_everything_is_whole(self):
+        self.lay_down("int8")
+        self.lay_down("fp32")
+        self.assertEqual(self.engine().builds_ready(), {"int8": True, "fp32": True})
+
+    def test_the_spare_build_is_judged_like_the_one_in_use(self):
+        self.lay_down("fp32")
+        self.assertEqual(self.engine("int8").builds_ready(), {"int8": False, "fp32": True})
+        self.assertTrue(self.engine("fp32").is_model_ready)
+
+    def test_a_missing_model_file_is_not_whole(self):
+        self.lay_down("int8", skip="vieneu_backbone_shared.data")
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_missing_codec_is_not_whole(self):
+        self.lay_down("int8", codec=False)
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_missing_ready_marker_is_not_whole(self):
+        self.lay_down("int8", marker=False)
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_marker_for_the_other_build_does_not_vouch(self):
+        self.lay_down("fp32")
+        self.lay_down("int8", marker=False)
+        self.assertEqual(self.engine("fp32").builds_ready(), {"int8": False, "fp32": True})
 
 
 class RemovingAnUnusedBuildTests(unittest.TestCase):

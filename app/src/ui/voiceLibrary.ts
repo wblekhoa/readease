@@ -209,7 +209,7 @@ export function libraryRows(input: {
 
 /** The library is whole and ready on this Mac: the row carries the green dot
  * and says "on this Mac". Partial (a VieNeu build counts as whole only from
- * `buildWhole`), downloading, unsupported, no runtime and removing rows keep
+ * `buildWhole`, the engine's own word), downloading, unsupported, no runtime and removing rows keep
  * their own words and carry no mark (RE-VOICE-019). */
 export function rowInstalled(row: LibraryRow): boolean {
   return row.state === "ready";
@@ -270,15 +270,20 @@ export function librariesForLanguage(language: Language, voices: readonly Voice[
     id === "kokoro" ? language === "en" : id === "voxcpm" ? voxcpm : language === "vi");
 }
 
-/** Whether a VieNeu build looks whole on disk. `model.status` carries a
- * ready marker for the configured build only, so the spare is judged by its
- * bytes: at least half of what its download weighs. The status counts the
- * build's ONNX folder only - a whole Highest build measured 475,400,990 bytes
- * (2026-11-14), 76% of its 625 MB download - so the share stays low; a
- * download cut off before its large weights file stays under it, and the
- * readiness check after the switch is the real guard. */
+/** Whether a VieNeu build is whole: the engine says so in `status.whole`,
+ * by the checks it runs for readiness (the build's model files, the shared
+ * codec in its own folder, the ready marker written last). Bytes cannot
+ * tell: the status counts the build's folder only.
+ *
+ * Fallback for an older engine that sends no `whole`: the byte share below,
+ * and `status.ready` for the configured build. A whole Highest build
+ * measured 475,400,990 bytes (2026-11-14), 76% of its 625 MB download, so
+ * the share stays low; a build whole under it, or cut off over it, can still
+ * be misjudged, which is why the engine's word wins whenever it is there. */
 const WHOLE_SHARE = 0.5;
 export function buildWhole(status: ModelStatus, build: "fp32" | "int8"): boolean {
+  if (status.whole) return status.whole[build] === true;
+  if (status.precision === build && !status.ready) return false;
   return (status.installed[build] ?? 0) >= VIENEU_BYTES[build] * WHOLE_SHARE;
 }
 

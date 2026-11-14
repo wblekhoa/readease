@@ -1356,6 +1356,20 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsInstance(result["memory_bytes"], int)
         self.assertGreater(result["memory_bytes"], 1024 ** 3)
 
+    def test_model_status_reports_which_builds_are_whole(self) -> None:
+        engine = FakeEngine()
+        engine.precision = "int8"
+        engine.is_model_ready = lambda: False
+        engine.installed_builds = lambda: {"int8": 166_000_000, "fp32": 625_000_000}
+        engine.builds_ready = lambda: {"int8": False, "fp32": True}
+
+        result = run_server([{"id": 31, "method": "model.status"}], engine)[0]["result"]
+
+        self.assertEqual(result["whole"], {"int8": False, "fp32": True})
+        # Additive: what was there stays.
+        self.assertEqual(result["installed"], {"int8": 166_000_000, "fp32": 625_000_000})
+        self.assertFalse(result["ready"])
+
     def test_a_crashing_handler_answers_and_the_server_survives(self) -> None:
         """model.status once killed the whole server on a fresh data root:
         one handler exception must become one error reply, never a dead pipe."""

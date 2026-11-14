@@ -890,6 +890,7 @@ const MODEL: {
   ready: boolean;
   precision: string | null;
   installed: Record<string, number>;
+  whole: Record<string, boolean>;
   memory_bytes: number;
   english: { ready: boolean; installed: number; download_bytes: number };
   translator: { ready: boolean; installed: number; download_bytes: number; path: string | null };
@@ -901,6 +902,7 @@ const MODEL: {
   ready: true,
   precision: "fp32",
   installed: { fp32: 626_000_000 },
+  whole: { fp32: true, int8: false },
   // `?memory=8` shows what an 8 GB Mac sees (the Standard build suggested).
   memory_bytes: (Number(new URLSearchParams(globalThis.location?.search ?? "").get("memory")) || 64) * 1024 ** 3,
   // The English model, downloaded: its voices are in the list below. `?english=missing`
@@ -945,8 +947,8 @@ const MODEL: {
   // `?vieneu=both`: both VieNeu builds on disk, so either can be removed after
   // the other takes over. `?vieneu=int8`: only the smaller build, the one in use.
   const vieneu = new URLSearchParams(window.location.search).get("vieneu");
-  if (vieneu === "both") MODEL.installed = { fp32: 626_000_000, int8: 330_000_000 };
-  if (vieneu === "int8") { MODEL.precision = "int8"; MODEL.installed = { int8: 330_000_000 }; }
+  if (vieneu === "both") { MODEL.installed = { fp32: 626_000_000, int8: 330_000_000 }; MODEL.whole = { fp32: true, int8: true }; }
+  if (vieneu === "int8") { MODEL.precision = "int8"; MODEL.installed = { int8: 330_000_000 }; MODEL.whole = { fp32: false, int8: true }; }
 }
 if (new URLSearchParams(window.location.search).get("translator") === "ready") {
   MODEL.translator = { ready: true, installed: 1_133_080_448, download_bytes: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
@@ -968,6 +970,7 @@ if (new URLSearchParams(window.location.search).get("model") === "missing") {
   MODEL.ready = false;
   MODEL.precision = null;
   MODEL.installed = {};
+  MODEL.whole = { fp32: false, int8: false };
   MODEL.english = { ...MODEL.english, ready: false, installed: 0 };
   for (const key of Object.keys(SETTINGS)) if (key.endsWith("_api_key")) delete SETTINGS[key];
 }
@@ -995,6 +998,7 @@ if (PAID_VOICE === "elevenlabs") {
 if (new URLSearchParams(window.location.search).get("vietnamese") === "missing") {
   MODEL.ready = false;
   MODEL.installed = {};
+  MODEL.whole = { fp32: false, int8: false };
 }
 
 /* `?bookvoice=1`: two books were last read by a VoxCPM2 voice, which is what
@@ -1209,7 +1213,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
         data: FIGURE_DATA[String(params.figure_id)] ?? FIGURE_DATA["fig-wide"],
       };
     case "model.status":
-      return { ...MODEL, installed: { ...MODEL.installed }, english: { ...MODEL.english }, translator: { ...MODEL.translator }, voxcpm: { ...MODEL.voxcpm } };
+      return { ...MODEL, installed: { ...MODEL.installed }, whole: { ...MODEL.whole }, english: { ...MODEL.english }, translator: { ...MODEL.translator }, voxcpm: { ...MODEL.voxcpm } };
     case "model.set_precision": {
       MODEL.precision = String(params.precision ?? "");
       return {};
@@ -1243,6 +1247,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
       }
       const build = String(params.precision ?? "");
       delete MODEL.installed[build];
+      MODEL.whole[build] = false;
       // The build the engine is configured for was whole and is gone: nothing
       // reads Vietnamese until another one is chosen, and the voices go.
       if (MODEL.precision === build) {
@@ -1713,7 +1718,10 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
         MODEL.english = { ...MODEL.english, ready: true, installed: 335_000_000 };
       } else {
         MODEL.ready = true;
-        if (MODEL.precision) MODEL.installed[MODEL.precision] = 626_000_000;
+        if (MODEL.precision) {
+          MODEL.installed[MODEL.precision] = 626_000_000;
+          MODEL.whole[MODEL.precision] = true;
+        }
       }
       emit("engine:orphan_reply", { ok: true, result: {} });
       // The engine announces the new voices the way it announces a paid

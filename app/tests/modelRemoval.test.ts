@@ -115,14 +115,14 @@ test("removal: a remove that throws after a good switch reports the error and ke
 
 // A VieNeu build download that starts on the other build sets the precision to it and restarts the
 // engine; a download that does not finish must leave the Mac reading with what it read before.
-function restoring(options: { failSetting?: boolean; failRestart?: boolean; installed?: ModelStatus["installed"]; failStatus?: boolean } = {}) {
+function restoring(options: { failSetting?: boolean; failRestart?: boolean; installed?: ModelStatus["installed"]; whole?: ModelStatus["whole"]; failStatus?: boolean } = {}) {
   const log: string[] = [];
   return {
     log,
     calls: {
       status: async (): Promise<ModelStatus> => {
         if (options.failStatus) throw new Error("status failed");
-        return { ready: false, precision: "int8", installed: options.installed ?? BOTH.installed };
+        return { ready: false, precision: "int8", installed: options.installed ?? BOTH.installed, ...(options.whole ? { whole: options.whole } : {}) };
       },
       setPrecision: async (precision: string) => {
         log.push(`set_precision:${precision}`);
@@ -166,11 +166,11 @@ test("build download: a restore that fails is told apart, whether setting or res
 test("build download: the earlier build is put back only when it is whole on disk", async () => {
   // Only the build being fetched is here (the earlier one was never downloaded): nothing to put back.
   const { calls, log } = restoring({ installed: { int8: 100 * MB } });
-  assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "kept" });
+  assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "kept", none: true });
   assert.deepEqual(log, []);
-  // A cut-off earlier build is not whole either.
-  const cut = restoring({ installed: { fp32: 100 * MB, int8: 331 * MB } });
-  assert.deepEqual(await endBuildDownload("failed", "fp32", cut.calls), { kind: "kept" });
+  // A cut-off earlier build is not whole either, but the other one is: there is a build to choose.
+  const cut = restoring({ installed: { fp32: 100 * MB, int8: 331 * MB }, whole: { fp32: false, int8: true } });
+  assert.deepEqual(await endBuildDownload("failed", "fp32", cut.calls), { kind: "kept", none: false });
   assert.deepEqual(cut.log, []);
 });
 
@@ -220,9 +220,36 @@ test("build download note: when setting the precision itself failed nothing swit
     // `previous` is null: the switch never happened, so there is nothing to put back or to choose.
     assert.equal(await settleBuildDownload("failed", null, "The engine did not answer.", calls), "The engine did not answer.");
     assert.deepEqual(log, []);
-    // After a switch that could not be put back, the person is still asked to choose.
-    const status = restoring({ installed: { fp32: 10 * MB } });
+    // After a switch that could not be put back, the person is asked to choose when another build is whole.
+    const status = restoring({ installed: { fp32: 10 * MB, int8: 331 * MB }, whole: { fp32: false, int8: true } });
     assert.equal(await settleBuildDownload("failed", "fp32", "No network.", status.calls), "No network. Choose a build under Voice libraries.");
+  } finally {
+    setLanguage("vi");
+  }
+});
+
+test("build download: whole comes from the engine's word, not the bytes", async () => {
+  // Cut off at 300 MB of fp32 (over the old byte share) and the engine says it is not whole.
+  const calls = {
+    ...restoring().calls,
+    status: async (): Promise<ModelStatus> => ({ ready: false, precision: "int8", installed: { fp32: 300 * MB, int8: 100 * MB }, whole: { fp32: false, int8: false } }),
+  };
+  assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "kept", none: true });
+  // Whole at 157 MiB, under the old share: it is put back.
+  const small = restoring();
+  small.calls.status = async () => ({ ready: false, precision: "fp32", installed: { fp32: 626 * MB, int8: 157 * 1024 * 1024 }, whole: { fp32: false, int8: true } });
+  assert.deepEqual(await endBuildDownload("cancelled", "int8", small.calls), { kind: "restored" });
+});
+
+test("build download note: with no build usable at all the note does not ask for a choice, in both languages", async () => {
+  try {
+    const { calls } = restoring({ installed: { int8: 100 * MB } });
+    setLanguage("vi");
+    assert.equal(await settleBuildDownload("cancelled", "fp32", "Đã huỷ tải. Bản đang dùng giữ nguyên.", calls), "Đã huỷ tải. Chưa có bản giọng tiếng Việt nào dùng được.");
+    assert.equal(await settleBuildDownload("failed", "fp32", "Không có mạng", calls), "Không có mạng. Chưa có bản giọng tiếng Việt nào dùng được.");
+    setLanguage("en");
+    assert.equal(await settleBuildDownload("cancelled", "fp32", "x", calls), "Download cancelled. No Vietnamese voice build is ready yet.");
+    assert.equal(await settleBuildDownload("failed", "fp32", "No network.", calls), "No network. No Vietnamese voice build is ready yet.");
   } finally {
     setLanguage("vi");
   }

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { runtime, setLanguage, TEXT, text, type TextKey } from "../src/i18n.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 import {
+  buildWhole,
   canSwitchBeforeRemove,
   featuredAfterArrival,
   jobAfterProgress,
@@ -732,7 +733,7 @@ test("row: only a whole, ready library carries the installed mark and says it is
   assert.equal(rowInstalled(row(rows, "voxcpm")), false);
   assert.equal(rowSubtitle(row(rows, "voxcpm")), "14 giọng · tải 3,2 GB");
   // The count is left out while unknown: the size still says where it is.
-  const none = rowsOf(status({ ready: false, installed: { fp32: 626 * MB } }), []);
+  const none = rowsOf(status({ ready: false, installed: { fp32: 626 * MB }, whole: { fp32: true, int8: false } }), []);
   assert.equal(rowSubtitle(row(none, "vieneu-fp32")), "626 MB trên máy");
   assert.equal(rowSubtitle(row(none, "vieneu-int8")), "tải 330 MB");
 });
@@ -771,4 +772,53 @@ test("row: the installed and to-download lines read in English", () => {
   const none = rowsOf(status({ installed: {} }), []);
   assert.equal(rowSubtitle(row(none, "vieneu-int8")), "330 MB to download");
   setLanguage("vi");
+});
+
+// Whether a build is whole is the engine's word (status.whole), never a byte share.
+const MIB = 1024 * 1024;
+test("whole: a build the engine calls not whole is partial at 166 MB and at 423 MB, with Tải tiếp", () => {
+  const int8Cut = status({ ready: false, precision: "int8", installed: { int8: 166 * MB }, whole: { int8: false, fp32: false } });
+  const a = row(rowsOf(int8Cut, [DUC_TRI]), "vieneu-int8");
+  assert.deepEqual([a.state, a.download, a.remove, rowInstalled(a)], ["partial", "resume", true, false]);
+  assert.equal(rowSubtitle(a), "Tải chưa xong · 166 MB đã về máy");
+  const fp32Cut = status({ ready: false, precision: "fp32", installed: { fp32: 423 * MB }, whole: { int8: false, fp32: false } });
+  const b = row(rowsOf(fp32Cut, [DUC_TRI]), "vieneu-fp32");
+  assert.deepEqual([b.state, b.download, rowInstalled(b)], ["partial", "resume", false]);
+});
+
+test("whole: a whole Standard build of 157.3 MiB is ready, on this Mac, with no Tải tiếp", () => {
+  const ready = status({ precision: "int8", installed: { int8: Math.round(157.3 * MIB) }, whole: { int8: true, fp32: false } });
+  const r = row(rowsOf(ready, [DUC_TRI]), "vieneu-int8");
+  assert.deepEqual([r.state, r.download, r.remove, rowInstalled(r)], ["ready", null, true, true]);
+  assert.equal(rowSubtitle(r), "1 giọng · 164,9 MB trên máy");
+});
+
+test("whole: the spare is judged by the engine too, in the rows, the dialog, featured voices and removal", () => {
+  // Spare Highest at 475 MB that the engine says is cut off; the Standard build in use is whole.
+  const cutSpare = status({ precision: "int8", installed: { fp32: 475 * MB, int8: 331 * MB }, whole: { int8: true, fp32: false } });
+  const spare = row(rowsOf(cutSpare, [DUC_TRI]), "vieneu-fp32");
+  assert.deepEqual([spare.state, spare.use, spare.download], ["partial", false, "resume"]);
+  assert.equal(canSwitchBeforeRemove(cutSpare, "int8"), null);
+  assert.equal(removeDialogCopy({ id: "vieneu-int8", status: cutSpare, voices: [DUC_TRI], keysSet: {}, usage: NO_USE }).spare, null);
+  // The same bytes with a whole spare: a switch is offered.
+  const wholeSpare = { ...cutSpare, whole: { int8: true, fp32: true } };
+  assert.equal(canSwitchBeforeRemove(wholeSpare, "int8"), "fp32");
+  // Featured voices: a cut-off build (over half of its bytes) does not count as VieNeu still being here.
+  const before = status({ ready: false, precision: "fp32", installed: { fp32: 400 * MB }, whole: { fp32: false, int8: false } });
+  const after = status({ whole: { fp32: true, int8: false } });
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: [HEART.id], before, after, chosen: true, lastVieneu: after }),
+    [HEART.id, DUC_TRI.id, NGOC_LINH.id],
+  );
+});
+
+test("whole: an older engine without the field falls back to the byte share, and the build in use must be ready", () => {
+  const old = status({ precision: "int8", installed: { fp32: 626 * MB, int8: 331 * MB } });
+  assert.equal("whole" in old, false);
+  assert.equal(buildWhole(old, "fp32"), true);
+  assert.equal(buildWhole(old, "int8"), true);
+  assert.equal(buildWhole({ ...old, ready: false }, "int8"), false, "configured and not ready");
+  assert.equal(buildWhole({ ...old, installed: { fp32: 100 * MB, int8: 331 * MB } }, "fp32"), false);
+  // With the field, a missing key is not whole.
+  assert.equal(buildWhole({ ...old, whole: { fp32: true } }, "int8"), false);
 });
