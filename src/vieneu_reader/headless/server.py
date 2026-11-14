@@ -217,6 +217,12 @@ class VoxcpmEngine(EnglishEngine, Protocol):
 
     def release_if_idle(self, idle_seconds: float, now: float | None = None) -> bool: ...
 
+    def stream(
+        self, text: str, voice_id: str, settings: SynthesisSettings, *, language: str | None = None
+    ) -> Iterator[AudioChunk]: ...
+
+    def spoken_text(self, text: str, language: str | None = None) -> str: ...
+
 
 #: One model per provider at a time, chosen in settings. The alternative was
 #: measured and rejected: the catalogue used to emit MODELS x VOICES, which is
@@ -1265,7 +1271,7 @@ class _Session:
         said = session.sink.said[index]
         stretcher = TimeStretcher(said.rate) if said.rate != 1.0 else None
         parts: list[np.ndarray] = []
-        for chunk in engine.stream(said.spoken, session.voice_id, session.settings):
+        for chunk in self._stream(engine, said.spoken, session.voice_id, session.settings, session.language):
             samples = np.frombuffer(chunk.pcm, dtype=np.float32)
             if said.gain != 1.0:
                 samples = np.clip(samples * said.gain, -1.0, 1.0)
@@ -3385,7 +3391,12 @@ class _Session:
         return ExternalSpeechEngine(provider), price, None
 
     def _sentence_cache_key(
-        self, engine: Any, sentence: str, voice_id: str, settings: SynthesisSettings
+        self,
+        engine: Any,
+        sentence: str,
+        voice_id: str,
+        settings: SynthesisSettings,
+        language: str | None = None,
     ) -> str | None:
         """Where this sentence's audio lives, or None if it must not be kept.
 
@@ -3411,6 +3422,11 @@ class _Session:
             # A fake or a stub engine has no identity to key on; caching audio
             # under an empty name would let two of them collide.
             return None
+        if engine is self._voxcpm_engine:
+            # VoxCPM2 is sent numbers spelled in the sentence's language, and
+            # a short sentence takes the reading's: "Chapter 4." is "bốn" in
+            # one book and "four" in another (RE-VOICE-018).
+            sentence = engine.spoken_text(sentence, language)
         return audio_cache_key(
             sentence,
             voice_id,
@@ -3422,6 +3438,22 @@ class _Session:
             reading_revision="headless-sentence-1",
         )
 
+    def _stream(
+        self,
+        engine: Any,
+        sentence: str,
+        voice_id: str,
+        settings: SynthesisSettings,
+        language: str | None,
+    ) -> Iterator[AudioChunk]:
+        """The engine's audio for one sentence. Only VoxCPM2 takes the
+        reading's language (it spells numbers by it, RE-VOICE-018); every
+        other engine is called exactly as before."""
+
+        if engine is self._voxcpm_engine:
+            return engine.stream(sentence, voice_id, settings, language=language)
+        return engine.stream(sentence, voice_id, settings)
+
     def _sentence_audio(
         self,
         engine: Any,
@@ -3429,6 +3461,7 @@ class _Session:
         voice_id: str,
         settings: SynthesisSettings,
         fresh: list[AudioChunk],
+        language: str | None = None,
     ) -> Iterator[AudioChunk]:
         """This sentence as audio, from the cache when it is there.
 
@@ -3437,14 +3470,14 @@ class _Session:
         again for every speed.
         """
 
-        key = self._sentence_cache_key(engine, sentence, voice_id, settings)
+        key = self._sentence_cache_key(engine, sentence, voice_id, settings, language)
         if key is not None:
             assert self._audio_cache is not None
             cached = self._audio_cache.get(key)
             if cached is not None:
                 yield cached
                 return
-        for chunk in engine.stream(sentence, voice_id, settings):
+        for chunk in self._stream(engine, sentence, voice_id, settings, language):
             fresh.append(chunk)
             yield chunk
 
@@ -3455,12 +3488,13 @@ class _Session:
         voice_id: str,
         settings: SynthesisSettings,
         fresh: list[AudioChunk],
+        language: str | None = None,
     ) -> None:
         """Keep a sentence that was spoken all the way through."""
 
         if not fresh or self._audio_cache is None:
             return
-        key = self._sentence_cache_key(engine, sentence, voice_id, settings)
+        key = self._sentence_cache_key(engine, sentence, voice_id, settings, language)
         if key is None:
             return
         try:
@@ -3731,7 +3765,7 @@ class _Session:
                             self._fail(request_id, "voice_unavailable: budget")
                             return
                     for chunk in self._sentence_audio(
-                        engine, sentence, voice_id, settings, fresh
+                        engine, sentence, voice_id, settings, fresh, language
                     ):
                         if self._stop_requested():
                             stopped = True
@@ -3752,7 +3786,7 @@ class _Session:
                             if tail.size:
                                 emit(tail.astype(np.float32).tobytes(), from_voice=True)
                         sink.close_sentence()
-                    self._remember_sentence(engine, sentence, voice_id, settings, fresh)
+                    self._remember_sentence(engine, sentence, voice_id, settings, fresh, language)
                     if price is not None and fresh:
                         # Only what was actually synthesised is counted: a
                         # sentence answered from the cache cost nothing, and

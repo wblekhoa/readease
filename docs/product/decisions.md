@@ -12,6 +12,20 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · VoxCPM2 numbers are spelled before its runtime, with sea_g2p declared
+- **Context**: the VoxCPM2 runtime has no text normaliser and no language parameter, and the reader hands it digits as
+  written; the owner heard "04" read in Chinese. VieNeu spells numbers through sea_g2p (inside the vieneu package), Kokoro
+  through `speech/english/numbers.py`; spelling in `speakable_text` would change every voice, the price estimate and
+  subtitle pairing.
+- **Decision**: the VoxCPM2 engine spells only number spans, per sentence, just before the runtime
+  (`speech/voxcpm/numbers.py`); the sentence's language is read off the sentence with the reading's language as the
+  fallback. **Owner**: `sea-g2p==0.9.1` (the version vieneu already brings) is declared in `pyproject.toml` because the
+  engine now imports it directly. **AI defaults, not owner-confirmed**: "04" drops its zero, "007" and runs of 8+ digits
+  are read digit by digit, a bare "3/4" is a fraction and "14/11" a date, "7:30" keeps sea_g2p's "phút", and "$3.50" is
+  "three dollars fifty".
+- **Evidence**: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Not yet heard by the owner on the real voice.
+- **Reversal**: drop the `spoken_text` call in `VoxcpmSpeechEngine.stream` and bump `ENGINE_VERSION`; a new entry here.
+
 ## 2026-11-14 · The VoxCPM2 runtime is released when idle, even for the saved voice
 - **Context**: since 08/10 the saved voice's model is never released when idle, so the next reading starts at once. The
   Vietnamese and English models together hold ~1.7 GB; the VoxCPM2 runtime holds about 7 GB. A reader who saved a VoxCPM2

@@ -25,16 +25,21 @@ from typing import Any, Callable, Iterator
 
 import numpy as np
 
+from vieneu_reader.domain.language import language_of_text
 from vieneu_reader.domain.models import AudioChunk, Voice
+from vieneu_reader.domain.prosody import DEFAULT_SPEECH_LANGUAGE
 from vieneu_reader.domain.segmenter import normalize_paragraph
 from vieneu_reader.speech.contracts import SynthesisSettings
 from vieneu_reader.speech.kokoro import trim_edges
+from vieneu_reader.speech.voxcpm import numbers
 from vieneu_reader.speech.voxcpm.model import MODEL_REVISION, VoxcpmModel, VoxcpmModelError
 from vieneu_reader.speech.voxcpm.voices import (
     REFERENCE_TEXT, VOICES, VoxcpmVoice, voice_of, voices_digest,
 )
 
-ENGINE_VERSION = "voxcpm2-mlx-1"
+#: 2: numbers reach the runtime spelled out (RE-VOICE-018), so audio made
+#: from digits is not replayed.
+ENGINE_VERSION = "voxcpm2-mlx-2"
 SAMPLE_RATE = 48_000
 RUNTIME_DIRECTORY = "voxcpm-runtime"
 RUNTIME_EXECUTABLE = Path("voxcpm-server") / "voxcpm-server"
@@ -79,6 +84,23 @@ def limit(audio: np.ndarray, ceiling: float = LIMIT_CEILING) -> np.ndarray:
 
 def level(audio: np.ndarray, gain_db: float) -> np.ndarray:
     return limit(np.asarray(audio, dtype=np.float32) * np.float32(10 ** (gain_db / 20)))
+
+
+def spoken_text(text: str, language: str | None = None) -> str:
+    """The text the runtime is sent for `text`: numbers spelled out in the
+    sentence's own language, with `language` (the reading's) deciding when
+    the sentence is too short to tell (RE-VOICE-018). Without a digit it is
+    the normalized text, unchanged; if the speller fails, the sentence is
+    still read as written."""
+
+    normalized = normalize_paragraph(text)
+    if not numbers.has_digit(normalized):
+        return normalized
+    sentence_language = language_of_text(normalized, language or DEFAULT_SPEECH_LANGUAGE)
+    try:
+        return numbers.spell_numbers(normalized, sentence_language)
+    except Exception:  # noqa: BLE001 - never fail a reading over the speller
+        return normalized
 
 
 def _spawn(argv: list[str]) -> Any:
@@ -220,14 +242,17 @@ class VoxcpmSpeechEngine:
         text: str,
         voice_id: str,
         settings: SynthesisSettings = SynthesisSettings(),
+        *,
+        language: str | None = None,
     ) -> Iterator[AudioChunk]:
         """`settings` belongs to the Vietnamese model's sampler; VoxCPM2 has
-        its own and ignores it."""
+        its own and ignores it. `language` is the reading's language, the
+        fallback for a sentence too short to tell its own (`spoken_text`)."""
 
         voice = voice_of(voice_id)
         if voice is None:
             raise ValueError(f"unknown VoxCPM2 voice: {voice_id!r}")
-        normalized = normalize_paragraph(text)
+        normalized = self.spoken_text(text, language)
         if not normalized:
             raise ValueError("speech text cannot be empty")
         with self._state_lock:
@@ -246,6 +271,12 @@ class VoxcpmSpeechEngine:
             pcm = audio[start:start + slice_length].astype("<f4", copy=False).tobytes()
             if pcm:
                 yield AudioChunk(pcm=pcm, sample_rate=SAMPLE_RATE)
+
+    @staticmethod
+    def spoken_text(text: str, language: str | None = None) -> str:
+        """What `stream` sends the runtime; the audio cache keys on it."""
+
+        return spoken_text(text, language)
 
     def cancel(self) -> None:
         with self._state_lock:

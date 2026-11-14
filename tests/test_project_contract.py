@@ -42,6 +42,9 @@ class ProjectContractTests(unittest.TestCase):
                 # Brought by huggingface_hub already; named because the
                 # English lexicon download calls it directly.
                 "requests>=2.32,<3",
+                # Brought by vieneu already (14/11/2026); named because the
+                # VoxCPM2 voice spells Vietnamese numbers with it directly.
+                "sea-g2p==0.9.1",
             ],
         )
 

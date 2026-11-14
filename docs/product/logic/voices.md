@@ -10,7 +10,7 @@ tags: [area/voice, area/security, area/performance, stack/python, surface/macos]
 reqPrefix: RE-VOICE
 relations:
   specifiedBy: [readease-ux-voices]
-  implements: [readease:src/vieneu_reader/speech/vieneu.py, readease:src/vieneu_reader/speech/kokoro.py, readease:src/vieneu_reader/speech/external/route.py, readease:src/vieneu_reader/speech/external/spend.py, readease:src/vieneu_reader/speech/external/secrets.py, readease:app/src/ui/readingSources.ts, readease:app/src/ui/ModelPanel.tsx, readease:src/vieneu_reader/speech/voxcpm/engine.py]
+  implements: [readease:src/vieneu_reader/speech/vieneu.py, readease:src/vieneu_reader/speech/kokoro.py, readease:src/vieneu_reader/speech/external/route.py, readease:src/vieneu_reader/speech/external/spend.py, readease:src/vieneu_reader/speech/external/secrets.py, readease:app/src/ui/readingSources.ts, readease:app/src/ui/ModelPanel.tsx, readease:src/vieneu_reader/speech/voxcpm/engine.py, readease:src/vieneu_reader/speech/voxcpm/numbers.py]
 ---
 # ReadEase — Voices and models
 
@@ -50,6 +50,7 @@ Make model downloads and paid speech explicit choices. Resolve one local/paid/bl
 | RE-VOICE-015 | Every listed voice names its engine (VieNeu, Kokoro, VoxCPM2, OpenAI, ElevenLabs); the voice list, its filter chips and the Voice picker group by engine, each group headed "{engine} · Trên máy" or "{engine} · API trả phí", favourites first. | live | [015](#evidence) |
 | RE-VOICE-016 | The VoxCPM2 voices (14, Vietnamese and English) are listed only once both their separately built runtime and their weights are on this Mac; a `voxcpm:` voice whose weights are gone is refused by name, never read by another engine. | live | [016](#evidence) |
 | RE-VOICE-017 | Voices & models has a VoxCPM2 row: Download only on a Mac that can run it (Apple silicon, 16 GB) and already has the runtime; Remove deletes the weights (3.2 GB) and keeps the runtime, which has no download yet. Size counts the weights only (no links, no cut-off download files); the status says whether the weights are whole apart from the runtime (`weights_ready`). | live | [017](#evidence) |
+| RE-VOICE-018 | A VoxCPM2 voice is sent numbers as words in the sentence's own language (Vietnamese or English; a sentence under 20 letters takes the reading's language): only the number span changes - digits, separators, "%", a date's or clock's separator, the currency sign, a unit glued to it in Vietnamese ("Chương 04" → "Chương bốn", "Chapter 04 of 12" → "Chapter four of twelve", "3/4" → "ba phần tư", "0912345678" digit by digit); text without a digit reaches the runtime byte-identical, a speller error reads the sentence as written, and the audio cache keys on the text sent. VieNeu, Kokoro and paid voices are unchanged. Whether the spelled text removes the Chinese reading is for the owner to hear. | live | [018](#evidence) |
 
 ## States and recovery
 
@@ -92,10 +93,12 @@ A model restart respects the [export lock](export.md#states-and-recovery). Downl
 - **015**: `tests/headless/test_server.py` (`test_voices_come_back_with_ids_and_labels`), `tests/headless/test_server_english.py`, `tests/speech/test_external_reading.py` (`engine` on each voice); `app/tests/voiceShortlist.test.ts` ("ô chọn giọng: …từng engine…", "mỗi giọng thuộc một engine…")
 - **016**: `tests/headless/test_server_voxcpm.py` (`test_listed_only_once_on_this_mac_under_their_engine`, `test_a_voxcpm_voice_whose_model_is_gone_is_refused_as_missing`); `tests/speech/test_voxcpm_engine.py`
 - **017**: `app/tests/readingSources.test.ts` ("the VoxCPM2 row offers a download only to a Mac that can run it and has the runtime"); `tests/speech/test_voxcpm_engine.py` (`test_remove_takes_the_weights_and_keeps_the_runtime`, `test_installed_size_counts_the_weights_not_the_runtime`); `tests/headless/test_server_voxcpm.py` (`test_prepare_and_remove_by_name`, `test_status_says_whether_the_weights_are_whole_apart_from_the_runtime`); `tests/speech/test_voxcpm_engine.py` (`test_installed_size_skips_links_and_unfinished_downloads`, `test_remove_waits_for_a_runtime_that_is_starting`)
+- **018**: `tests/speech/test_voxcpm_numbers.py` (`test_RE_VOICE_018_every_row_of_the_table`, `…_forms_a_book_really_hands_the_voice`, `…_no_digit_reaches_the_runtime`, `…_text_without_digits_is_byte_identical`, `…_language_is_read_per_sentence_with_the_session_as_fallback`, `…_a_speller_failure_still_reads_the_sentence_as_written`, `…_audio_made_from_digits_is_not_replayed`); `tests/headless/test_server_voxcpm.py` (`test_the_reading_language_reaches_the_voxcpm_engine`, `test_the_cache_keys_voxcpm_audio_on_the_text_it_is_sent`)
 
 Catalogue/language/startup policy: `app/tests/readingSources.test.ts`, `app/tests/voiceShortlist.test.ts`; downloads use `app/src/ui/useModels.ts`. Real-model memory/quality targets need separate measured acceptance.
 
 ## Change log
+- 2026-11-14: RE-VOICE-018 - VoxCPM2 hears numbers as words in the sentence's language (owner: "tới \"04\" thì Vox đã đọc thành tiếng trung"); before, digits reached its runtime as written. Engine identity `voxcpm2-mlx-2`.
 - 2026-11-14: RE-VOICE-005 - the VoxCPM2 runtime is released when idle even for the saved voice (about 7 GB held otherwise); RE-VOICE-017 - `weights_ready` in the status, size skips links and cut-off downloads.
 - 2026-11-14: RE-VOICE-016/017 - the VoxCPM2 voices and their row in Voices & models (owner: "nếu user muốn xoá đi thì sao?"); Remove frees the weights, the runtime stays until it has a download.
 - 2026-11-13: RE-VOICE-015 - voices grouped and named by engine (owner: "phân chia rõ/minh bạch voice của các engine khác nhau"); before, one "Trên máy" group mixed VieNeu and Kokoro.

@@ -168,6 +168,16 @@ UNTRANSLATED_BY_DESIGN: frozenset[tuple[str, str]] = frozenset(
             "Trẻ, vui tươi",
             "Xin chào, tôi sẽ đọc sách cho bạn nghe hôm nay, chậm rãi và rõ ràng từng chữ.",
         )),
+        # RE-VOICE-018: what the VoxCPM2 voice is sent in place of a number -
+        # spoken words, the cue words a Vietnamese date is read by, and the
+        # span matcher (its unit class holds "đ"). Never shown.
+        ("speech/voxcpm/numbers.py",
+         r"(?P<sign>\$\s?)?"
+         r"(?P<number>[0-9]+(?:[.,:/][0-9]+)*(?:h(?:[0-9]{2})?(?![^\W\d_]))?)"
+         r"(?P<tail>%|[a-zđ]{1,3}[23²³]?(?![^\W\d_]))?"),
+        *(("speech/voxcpm/numbers.py", word) for word in (
+            "hôm", "ngày", "tháng", "đến", " đô la", " phần trăm",
+        )),
         # The division words a Roman numeral can stand behind. Matcher data
         # for Vietnamese book text, like the two rules above - an English
         # build reading a Vietnamese book still has to know that "Phần II"

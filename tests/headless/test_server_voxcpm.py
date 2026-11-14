@@ -13,6 +13,8 @@ from unittest import mock
 from vieneu_reader.domain.models import Voice
 from vieneu_reader.headless import server as server_module
 from vieneu_reader.headless.server import _Session, serve
+from vieneu_reader.speech.contracts import SynthesisSettings
+from vieneu_reader.speech.voxcpm import engine as voxcpm_engine
 from vieneu_reader.speech.voxcpm.voices import VOICES
 
 from tests.headless import test_server_english as english_tests
@@ -30,6 +32,11 @@ class FakeVoxcpm(FakeEnglish):
     #: None: the weights are there exactly when the voices are ready.
     weights = None
 
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        #: The reading language each sentence was sent with.
+        self.languages: list = []
+
     @property
     def is_weights_ready(self) -> bool:
         return self.ready if self.weights is None else self.weights
@@ -40,9 +47,12 @@ class FakeVoxcpm(FakeEnglish):
     def gender_of(self, voice_id: str) -> str | None:
         return next((voice.gender for voice in VOICES if voice.id == voice_id), None)
 
-    def stream(self, text, voice_id, settings):
+    def stream(self, text, voice_id, settings, *, language=None):
         self.requests.append((text, voice_id))
+        self.languages.append(language)
         yield _chunk()
+
+    spoken_text = staticmethod(voxcpm_engine.spoken_text)
 
 
 def run_server(requests, voxcpm, settings_path=None) -> list[dict]:
@@ -132,6 +142,40 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         # Listed after the download, gone after the removal: the shell lists again on each.
         events = [reply for reply in replies if reply.get("event") == "voices"]
         self.assertEqual(events, [{"event": "voices", "providers": ["local"]}] * 2)
+
+
+class VoxcpmLanguageTests(unittest.TestCase):
+    """RE-VOICE-018: VoxCPM2 is told the reading's language, the fallback for a
+    sentence too short to tell its own; the other voices' calls are unchanged."""
+
+    def test_the_reading_language_reaches_the_voxcpm_engine(self) -> None:
+        voxcpm = FakeVoxcpm()
+        text = VIETNAMESE + " He was born in 1984 and paid 3 dollars."
+        with TemporaryDirectory() as directory:
+            replies = run_server(
+                [{"id": 2, "method": "read", "params": {"text": text, "voice_id": "voxcpm:thu-ha"}}],
+                voxcpm, settings_path=Path(directory) / "settings.json",
+            )
+        self.assertTrue(replies[-1]["ok"], replies[-1])
+        self.assertEqual([said for said, _ in voxcpm.requests][-1], "He was born in 1984 and paid 3 dollars.")
+        self.assertEqual(voxcpm.languages, ["vi", "vi"])
+
+    def test_the_cache_keys_voxcpm_audio_on_the_text_it_is_sent(self) -> None:
+        voxcpm = FakeVoxcpm()
+        english = FakeEnglish()
+        session = _Session(io.StringIO(""), io.StringIO(), FakeVietnamese(),
+                           audio_cache=object(), english_engine=english, voxcpm_engine=voxcpm)
+        session._cache_reading = True
+        settings = SynthesisSettings()
+
+        def key(engine, language):
+            return session._sentence_cache_key(engine, "Chapter 4.", "voxcpm:thu-ha", settings, language)
+
+        # "Chapter 4." is too short to tell: a Vietnamese book says "bốn", an
+        # English one "four", and neither may be replayed for the other.
+        self.assertNotEqual(key(voxcpm, "vi"), key(voxcpm, "en"))
+        # The other engines key on the sentence as before.
+        self.assertEqual(key(english, "vi"), key(english, "en"))
 
 
 class VoxcpmIdleReleaseTests(unittest.TestCase):

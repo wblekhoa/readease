@@ -24,6 +24,9 @@ dependencies = [
   # Already in the bundle by way of huggingface_hub; named because the
   # English lexicon download uses it directly.
   "requests>=2.32,<3",
+  # Already in the bundle by way of vieneu; named because the VoxCPM2 voice
+  # spells Vietnamese numbers with it directly (`speech/voxcpm/numbers.py`).
+  "sea-g2p==0.9.1",
 ]
 
 
