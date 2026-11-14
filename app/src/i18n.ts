@@ -299,6 +299,8 @@ export const TEXT = {
   ],
   "voices.pick": ["Chọn giọng…", "Pick a voice…"],
   "voices.picker": ["Chọn giọng", "Choose a voice"],
+  "voices.picker_search": ["Tìm giọng", "Search voices"],
+  "voices.picker_none": ["Không có giọng nào khớp", "No matching voice"],
   "voices.search": ["Tìm giọng…", "Search voices…"],
   "voices.filter_all_providers": ["Tất cả nhà cung cấp", "All providers"],
   "voices.filter_all": ["Tất cả", "All"],

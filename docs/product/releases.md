@@ -21,7 +21,8 @@ product at `website:/projects/readease`.
 - **What changed for users**:
   - The speech runtime (onnxruntime) used to start its own usage reporting once a voice loaded, which `PRIVACY.md` says ReadEase does not do; it is now switched off. This should also prevent a rare crash when the engine quits (not yet measured on the shipped app).
   - The voice library now asks the engine whether a Vietnamese build is whole, instead of guessing from its size: a download cut off partway reads as unfinished with **Tải tiếp**, and a whole Standard build never does. After a cancelled download on a Mac with no usable Vietnamese build, the note no longer asks the person to choose one.
-- **REQ-IDs shipped**: RE-PRIVACY-001.
+  - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
+- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024.
 - **Channel**: not released yet.
 - **Shown in**: GitHub release notes (to add when released).
 

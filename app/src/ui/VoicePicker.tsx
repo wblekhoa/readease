@@ -23,27 +23,36 @@
  * star), ← → move along the row, Home and End go to the first and last row;
  * Tab goes round inside - the layer sits at the end of the page, so leaving
  * it would land nowhere; Escape closes this layer only and gives the focus
- * back to the button. It is a named dialog holding buttons, not a listbox or
+ * back to the button.
+ *
+ * A long list (more than `SEARCH_FROM` voices) gets a search field pinned at
+ * the top of the layer, where the focus lands when it opens; ↓ in it enters
+ * the first row, and Escape empties it before it closes the layer. The layer
+ * is never taller than `MAX_LAYER` - the list scrolls inside, under the
+ * field. It is a named dialog holding buttons, not a listbox or
  * a menu: both of those forbid a button inside an item.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { text } from "../i18n";
-import { IconButton, LAYER_GAP, SelectButton, Surface } from "./controls";
+import { IconButton, LAYER_GAP, SearchField, SelectButton, Surface } from "./controls";
 import { FavoriteButton } from "./FavoriteButton";
 import { CheckIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Presence } from "./motion";
 import { pressedByPointer } from "./patterns";
 import { isPaidVoice } from "./readingCost";
-import { engineTitle, tidyName, voiceDescriptionShown, voiceGroups, type Voice } from "./voiceShortlist";
-
-const groupTitle = (kind: string) => (kind === "starred" ? text("voices.group_favorites") : engineTitle(kind));
+import { SEARCH_FROM, filterVoiceGroups, groupTitle } from "./voiceSearch";
+import { tidyName, voiceDescriptionShown, voiceGroups, type Voice } from "./voiceShortlist";
 
 /** What the button and a row call a voice: the name the voice list shows. */
 const shown = (voice: Voice) => tidyName(voice.label) || voice.id;
 
 /** Kept this far from the window's edges, like the tooltip. */
 const MARGIN = 12;
+
+/** The tallest the layer gets, in rem: on a tall window it stops here rather
+ * than running the window's height. */
+const MAX_LAYER = 28;
 
 export function VoicePicker({
   labelledBy,
@@ -81,11 +90,14 @@ export function VoicePicker({
   /* A fresh layer - and so a fresh pin of the groups - every time it opens,
      even when it opens again before the last one has faded out. */
   const [opens, setOpens] = useState(0);
-  const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number; side: "below" | "above" | "over" } | null>(null);
+  /* `bottom` instead of `top` above the button: the layer hangs from the
+     button, so it stays there when a search makes it shorter. */
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number; side: "below" | "above" | "over" } | null>(null);
   const own = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const byKeys = useRef(false);
+  const fieldFocused = useRef(0);
   const sample = useRef(previewing);
   sample.current = previewing;
   const current = voices.find((voice) => voice.id === value);
@@ -114,17 +126,18 @@ export function VoicePicker({
       const at = trigger.current?.getBoundingClientRect();
       if (!box || !at) return;
       const width = box.offsetWidth;
-      const height = box.scrollHeight;
+      const limit = MAX_LAYER * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      const height = Math.min(box.scrollHeight, limit);
       const left = Math.min(Math.max(at.right - width, MARGIN), Math.max(MARGIN, window.innerWidth - width - MARGIN));
       const below = window.innerHeight - at.bottom - LAYER_GAP - MARGIN;
       const above = at.top - LAYER_GAP - MARGIN;
-      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: below, side: "below" }); return; }
-      if (height <= above) { setPlace({ left, top: at.top - LAYER_GAP - height, maxHeight: above, side: "above" }); return; }
+      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: Math.min(below, limit), side: "below" }); return; }
+      if (height <= above) { setPlace({ left, bottom: window.innerHeight - at.top + LAYER_GAP, maxHeight: Math.min(above, limit), side: "above" }); return; }
       // Neither side holds the whole list (a short window: the panel stands
       // on the footer). Over the button, then, the way the Mac's own pop-up
       // opens - the voice in use level with it - rather than a list that
       // scrolls in a sliver with its last rows out of sight.
-      const full = window.innerHeight - 2 * MARGIN;
+      const full = Math.min(window.innerHeight - 2 * MARGIN, limit);
       const shownHeight = Math.min(height, full);
       const row = box.querySelector<HTMLElement>('[data-voice-row]:has(button[aria-current="true"])');
       const level = row ? row.offsetTop + row.offsetHeight / 2 : shownHeight / 2;
@@ -138,15 +151,27 @@ export function VoicePicker({
 
   // Opened from the keyboard: onto the voice in use, as the system's select
   // does - once the layer is where it will stay, so nothing scrolls twice.
+  // A layer with a search field has the focus in the field instead, however
+  // it was opened: typing is what a long list is for.
   useEffect(() => {
-    if (!open || !place || !byKeys.current) return;
-    byKeys.current = false;
+    if (!open || !place) return;
     const box = layer.current;
+    const field = box?.querySelector<HTMLInputElement>("[data-voice-search]");
+    if (field) {
+      if (fieldFocused.current !== opens) {
+        fieldFocused.current = opens;
+        byKeys.current = false;
+        field.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!byKeys.current) return;
+    byKeys.current = false;
     const target = box?.querySelector<HTMLElement>('[data-voice-row] button[aria-current="true"]')
       ?? box?.querySelector<HTMLElement>("[data-voice-row] button");
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [open, place]);
+  }, [open, place, opens]);
 
   useEffect(() => {
     if (!open) return;
@@ -167,6 +192,9 @@ export function VoicePicker({
       const box = layer.current;
       if (!box) return;
       const at = document.activeElement;
+      const field = at instanceof HTMLInputElement && at.hasAttribute("data-voice-search") ? at : null;
+      // A typed query goes first: the field's own handler empties it.
+      if (event.key === "Escape" && field?.value) return;
       if (event.key === "Escape") {
         // One press closes this layer only: the panel under it closes on
         // Escape too, and would go with it.
@@ -177,7 +205,7 @@ export function VoicePicker({
       }
       if (!(at instanceof HTMLElement) || !box.contains(at)) return;
       if (event.key === "Tab") {
-        const stops = [...box.querySelectorAll<HTMLButtonElement>("button:not([disabled])")];
+        const stops = [...box.querySelectorAll<HTMLButtonElement>("button:not([disabled]), input[data-voice-search]")];
         if (!stops.length) return;
         const index = stops.indexOf(at as HTMLButtonElement);
         const next = event.shiftKey ? (index <= 0 ? stops.length - 1 : index - 1) : (index + 1) % stops.length;
@@ -188,6 +216,16 @@ export function VoicePicker({
         return;
       }
       const rows = [...box.querySelectorAll<HTMLElement>("[data-voice-row]")];
+      if (field) {
+        // Typing keeps its keys; only ↓ leaves the field, into the first row.
+        if (event.key !== "ArrowDown" || !rows.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const first = rows[0].querySelector<HTMLElement>("button");
+        first?.focus({ preventScroll: true });
+        first?.scrollIntoView({ block: "nearest" });
+        return;
+      }
       const row = at.closest<HTMLElement>("[data-voice-row]");
       if (!row || !rows.length) return;
       const cells = (of: HTMLElement) => [...of.querySelectorAll<HTMLButtonElement>("button")];
@@ -262,7 +300,8 @@ export function VoicePicker({
             className="fixed z-40"
             style={{
               left: place?.left ?? 0,
-              top: place?.top ?? 0,
+              top: place?.top,
+              bottom: place?.bottom,
               maxHeight: place?.maxHeight,
               // Hidden for the frame before it has been measured, so it
               // never shows in the wrong place first.
@@ -335,9 +374,29 @@ function PickerRows({
   // The groups as they were when the layer opened (HIG 3.13): a row that
   // jumped to the top under the pointer would be a row lost.
   const [pinned] = useState(() => [...favorites]);
-  const groups = voiceGroups(voices, pinned);
+  const [query, setQuery] = useState("");
+  const searchable = voices.length > SEARCH_FROM;
+  const groups = filterVoiceGroups(voiceGroups(voices, pinned), searchable ? query : "");
   return (
     <>
+      {searchable && (
+        /* Pinned: the list scrolls under it. Opaque, so a row never shows
+           through; it takes the layer's padding back to sit flush. */
+        <div className="sticky top-0 z-10 -mx-2 -mt-2 mb-1 bg-paper px-2 pb-1 pt-2">
+          <SearchField
+            label={text("voices.picker_search")}
+            data-voice-search
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onEscape={() => setQuery("")}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+      )}
+      {searchable && query.trim() && groups.length === 0 && (
+        <p className="m-0 px-3 py-2 text-sm text-ink-mute">{text("voices.picker_none")}</p>
+      )}
       {groups.map((group) => (
         <div key={group.kind}>
           {group.kind !== "all" && (

@@ -4,7 +4,7 @@ type: ux
 product: readease
 title: "ReadEase — Voices and models (UX)"
 status: active
-updated: 2026-11-14
+updated: 2026-11-15
 summary: "How a reader chooses what ReadEase reads with: first-run choices, Voices & models downloads and builds, a language-first voice list with previews and favourites, and paid API voices with key, cost and budget."
 tags: [area/voice, stack/react, stack/tauri, surface/macos]
 relations:
@@ -76,6 +76,7 @@ relations:
   No voice is blocked for the text's language - when the open text is in the other language the app shows one sentence
   and one button suggesting a fitting voice.
 - **Translated selections**: The single footer Translate opener includes its chevron and opens an enable switch, target-language settings and matching local voices through the shared picker with preview/favorites; the adjacent Voice settings opens the effective voice and shared speed. A compact scoped translation status/link is also visible in Voice settings and Voices & models. The original voice picker and paid-provider controls are hidden for translated selections; book/Paste settings retain their own voice. Translation setup is in a collapsed Translation options section (see `ux/reading.md`).
+- **Voice picker**: the layer is at most 28 rem tall and the list scrolls inside it. With more than 8 voices a search field ("Tìm giọng") is pinned at its top with the focus in it when it opens; Arrow Down goes into the first row, Escape empties the query first and closes on an empty one, and with no match one muted line says "Không có giọng nào khớp" (RE-VOICE-024).
 - **Voice list**: filter by language and gender, preview a sample, star favourites (favourites are listed first). A
   sample never starts while something is being read.
 - **API voices**: Add key → the provider is asked once; a key it refuses is not saved. The interface can ask whether a
@@ -124,6 +125,8 @@ flowchart TD
 | `docs/local-voice-model-survey-2026-09.md`, `docs/english-voice-research-2026-09-15.md` | model choice research |
 
 ## Change log
+
+- 2026-11-15: RE-VOICE-024 - the Voice picker has a search field for a long list and a maximum height.
 - 2026-11-14: RE-VOICE-020 - **Xóa** in the confirm locks while something runs, the message for an unfinished removal says "could not finish", removing the translator locks the rows, and the focus goes to the section heading afterwards.
 - 2026-11-14: RE-VOICE-019/021 - the VoxCPM2 row with whole weights says "Còn {size}" instead of an unfinished 3,2 GB download; a cancelled VieNeu build download puts the earlier build back.
 - 2026-11-14: RE-VOICE-017/023 - the VoxCPM2 row offers **Tải** or **Tải tiếp** when the runtime is still to be downloaded, and shows ready only when the voices can speak.
