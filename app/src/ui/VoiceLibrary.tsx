@@ -32,8 +32,9 @@ export function VoiceLibraryRows({
   voices: readonly Voice[];
   /** A reading or an export runs: nothing is fetched or removed under it. */
   reading: boolean;
-  /** Asks to remove a library. Nothing is removed until the dialog confirms. */
-  onRemove: (id: LibraryId) => void;
+  /** Asks to remove a library, naming the button that asked. Nothing is
+   * removed until the dialog confirms. */
+  onRemove: (id: LibraryId, opener?: HTMLElement) => void;
   /** Only these libraries, in the page's order (the settings panel's empty tab). */
   only?: readonly LibraryId[];
 }) {
@@ -60,7 +61,7 @@ function LibraryRowView({
 }: {
   row: LibraryRow;
   models: Models;
-  onRemove: (id: LibraryId) => void;
+  onRemove: (id: LibraryId, opener?: HTMLElement) => void;
 }) {
   const name = libraryName(row.id);
   // A locked button says why: nothing on screen otherwise explains a reading.
@@ -110,7 +111,7 @@ function LibraryRowView({
             <Button
               size="sm"
               aria-label={`${text("model.remove")} ${name}`}
-              onClick={() => onRemove(row.id)}
+              onClick={(event) => onRemove(row.id, event.currentTarget)}
               {...lock}
             >
               {text("model.remove")}
@@ -122,19 +123,28 @@ function LibraryRowView({
   );
 }
 
-/** The confirm before a library goes: what is freed, what is lost, what is in
- * use. Focus starts on Cancel and Escape cancels; the destructive button is
- * the danger one and is never the focused one. */
+/** The confirm before a library (or the translator) goes: what is freed,
+ * what is lost, what is in use. Focus starts on Cancel and Escape cancels;
+ * the destructive button is the danger one and is never the focused one.
+ * Cancelling puts the focus back on the button that opened it: the layer's
+ * own way back is never recorded, because Cancel takes the focus first. */
 export function VoiceLibraryRemoveDialog({
   copy,
+  opener,
   onCancel,
   onConfirm,
 }: {
   copy: RemoveCopy;
+  /** The Remove button that asked. */
+  opener?: HTMLElement | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const layer = useDismiss(onCancel);
+  const cancel = () => {
+    onCancel();
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  const layer = useDismiss(cancel);
   const lines = [copy.frees, copy.lost, copy.inUse, copy.spare, copy.last].filter(
     (line): line is string => line !== null,
   );
@@ -155,7 +165,7 @@ export function VoiceLibraryRemoveDialog({
           <p key={line} className="m-0 mt-2 text-sm text-ink-mute">{line}</p>
         ))}
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button autoFocus onClick={onCancel}>{text("voicelib.cancel")}</Button>
+          <Button autoFocus onClick={cancel}>{text("voicelib.cancel")}</Button>
           <Button variant="danger" onClick={onConfirm}>{text("model.remove")}</Button>
         </div>
       </Surface>

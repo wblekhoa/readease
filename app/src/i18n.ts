@@ -739,7 +739,6 @@ export const TEXT = {
   /* Two models, one per language, each downloaded on request: the settings
      row is where somebody chooses which languages this Mac reads. */
   "model.download": ["Tải về", "Download"],
-  "model.english_remove": ["Xoá", "Remove"],
   "model.english_downloading": ["Đang tải giọng đọc tiếng Anh…", "Downloading the English voice…"],
   // The VoxCPM2 voices' own section: fourteen voices, both languages.
   "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
@@ -885,6 +884,7 @@ export const TEXT = {
   "hub.manage": ["Quản lý…", "Manage…"],
   "hub.section_translation": ["Dịch", "Translation"],
   "hub.translate_using_auto": ["Tự chọn · đang dùng {provider}", "Automatic · using {provider}"],
+  "hub.translator_name": ["Bộ dịch ReadEase", "ReadEase translator"],
   "hub.translator_build": ["Bộ dịch ReadEase · 1,1 GB", "ReadEase translator · 1.1 GB"],
   "hub.translator_hint": ["Dịch Anh ↔ Việt ngay trên máy, không cần gói Apple hay app khác.", "English ↔ Vietnamese on this Mac, with no Apple packs or other apps."],
   "hub.translator_ready": ["Đã tải về máy này", "Downloaded to this Mac"],

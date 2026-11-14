@@ -38,8 +38,8 @@ import {
 } from "./ui/SettingsPanel";
 import { VoicesPanel } from "./ui/VoicesPanel";
 import { VoiceLibraryRemoveDialog } from "./ui/VoiceLibrary.tsx";
-import { featuredAfterArrival, removeDialogCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
-import type { LibraryId } from "./ui/readingSources";
+import { featuredAfterArrival, removeDialogCopy, translationInUse, translatorRemoveCopy, voiceAfterRemoval } from "./ui/voiceLibrary";
+import type { RemovalTarget } from "./ui/modelRemoval";
 import { PronunciationsPanel } from "./ui/PronunciationsPanel";
 import { readPronunciations } from "./ui/pronunciations";
 import {
@@ -362,8 +362,13 @@ export default function App() {
      the first-run screen, the hub and the settings panel never disagree
      about what is installed or what is being fetched. */
   const models = useModels();
-  /* The library a person asked to remove: nothing goes before the confirm. */
-  const [removeAsk, setRemoveAsk] = useState<LibraryId | null>(null);
+  /* The library (or the translator) a person asked to remove, and the
+     button that asked: nothing goes before the confirm, and Hủy or Escape
+     puts the focus back on that button. */
+  const [removeAsk, setRemoveAsk] = useState<{ id: RemovalTarget; opener: HTMLElement | null } | null>(null);
+  const askRemove = useCallback((id: RemovalTarget, opener?: HTMLElement) => {
+    setRemoveAsk({ id, opener: opener ?? null });
+  }, []);
   /* A removal ran: the voice in use is looked at again once the catalogue
      comes back, even when it came back empty. */
   const removalPending = useRef(false);
@@ -1850,22 +1855,27 @@ export default function App() {
      in use now, so the sentences name the voices that would go quiet. */
   const removeDialog = removeAsk && models.status ? (
     <VoiceLibraryRemoveDialog
-      copy={removeDialogCopy({
-        id: removeAsk,
+      copy={removeAsk.id === "translator" ? translatorRemoveCopy(models.status) : removeDialogCopy({
+        id: removeAsk.id,
         status: models.status,
         voices,
         keysSet,
         usage: {
           selected: voiceId,
-          translation: translationVoice(translation.settings, voices),
+          translation: translationInUse(translation.settings, voices),
           favorites,
           books: homeShelf.shelf,
         },
       })}
+      opener={removeAsk.opener}
       onCancel={() => setRemoveAsk(null)}
       onConfirm={() => {
-        const id = removeAsk;
+        const id = removeAsk.id;
         setRemoveAsk(null);
+        if (id === "translator") {
+          void models.removeTranslator();
+          return;
+        }
         removalPending.current = true;
         void models.removeLibrary(id);
       }}
@@ -1882,7 +1892,7 @@ export default function App() {
         keysSet={keysSet}
         onSaveKey={saveKey}
         reading={false}
-        onRemove={setRemoveAsk}
+        onRemove={askRemove}
         confirming={removeAsk !== null}
         onEnter={() => {
           setGate("ready");
@@ -2002,7 +2012,7 @@ export default function App() {
             else { setReaderPanel(null); setHubOpen(true); }
           }}
           output={audioOutput}
-          onRemove={setRemoveAsk}
+          onRemove={askRemove}
           confirming={removeAsk !== null}
           /* Just close. This used to re-list the catalogue on the way out,
              in case a key had been added while the panel was open - but
@@ -2573,7 +2583,7 @@ export default function App() {
             keysSet={keysSet}
             onSaveKey={saveKey}
             reading={reading !== "idle" || exporting}
-            onRemove={setRemoveAsk}
+            onRemove={askRemove}
             confirming={removeAsk !== null}
             onClose={() => {}}
           />
@@ -3099,7 +3109,7 @@ export default function App() {
           keysSet={keysSet}
           onSaveKey={saveKey}
           reading={reading !== "idle" || exporting}
-          onRemove={setRemoveAsk}
+          onRemove={askRemove}
           confirming={removeAsk !== null}
           onClose={() => setHubOpen(false)}
         />

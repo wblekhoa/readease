@@ -41,13 +41,15 @@ function askLocal(provider: Provider): Promise<Found> {
     models.length ? { state: "ready", models } : { state: "missing", reason: "hub.translate_local_empty" });
 }
 
-export function TranslationSources({ settings, summary, onOpenSettings, disabled, models, reading }: {
+export function TranslationSources({ settings, summary, onOpenSettings, disabled, models, reading, onRemove }: {
   settings: TranslationSettings;
   summary: string;
   onOpenSettings: () => void;
   disabled: boolean;
   models: Models;
   reading: boolean;
+  /** Asks to remove the translator: the app opens the same confirm as a voice library. */
+  onRemove: (opener: HTMLElement) => void;
 }) {
   const [found, setFound] = useState<Record<Provider, Found>>({
     apple: { state: "checking" }, ollama: { state: "checking" }, lmstudio: { state: "checking" },
@@ -93,7 +95,7 @@ export function TranslationSources({ settings, summary, onOpenSettings, disabled
           trailing={<>
             {chosen === "readease" && own.ready && <span className="text-xs text-ink-mute">{text("model.in_use")}</span>}
             {!own.ready && <Button variant="primary" size="sm" disabled={busy} onClick={() => void models.downloadTranslator()}>{text("model.download")}</Button>}
-            {(own.ready || own.installed > 0) && <Button size="sm" disabled={busy} aria-label={`${text("model.english_remove")} ${text("hub.translator_build")}`} onClick={() => void models.removeTranslator()}>{text("model.english_remove")}</Button>}
+            {(own.ready || own.installed > 0) && <Button size="sm" disabled={busy} aria-label={`${text("model.remove")} ${text("hub.translator_name")}`} onClick={(event) => onRemove(event.currentTarget)}>{text("model.remove")}</Button>}
           </>}
         />
       )}

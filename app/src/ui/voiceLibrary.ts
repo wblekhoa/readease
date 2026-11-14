@@ -10,6 +10,7 @@
 import { text } from "../i18n.ts";
 import { formatSize } from "./format.ts";
 import { isPaidVoice } from "./readingCost.ts";
+import { translationVoice, type TranslationSettings } from "./translation.ts";
 import {
   anythingReadable,
   LIBRARY_IDS,
@@ -273,6 +274,12 @@ export type VoiceUsage = {
 
 export type VoiceInUse = { id: string; name: string; reasons: UseReason[]; books: number };
 
+/** The voice translation reads with, only while translation is on: with it
+ * off, no voice is in use for it and the dialog must not say so. */
+export function translationInUse(settings: TranslationSettings, voices: readonly Voice[]): string | null {
+  return settings.enabled ? translationVoice(settings, voices) : null;
+}
+
 const REASON_RANK: Record<UseReason, number> = { selected: 0, translation: 1, books: 2, favorite: 3 };
 
 /** The voices of one library that something depends on, most important first:
@@ -346,6 +353,19 @@ export function removeDialogCopy(input: {
     spare: spareBuild ? text("voicelib.remove_spare", { build: buildName(spareBuild) }) : null,
     inUse: inUse.length ? text("voicelib.remove_in_use", { voices: inUseLine(inUse) }) : null,
     last: last ? text("voicelib.remove_last") : null,
+  };
+}
+
+/** What the confirm says before ReadEase's translator goes: its name and the
+ * space it frees. It reads no voice, so nothing else applies. */
+export function translatorRemoveCopy(status: ModelStatus): RemoveCopy {
+  return {
+    title: text("voicelib.remove_title", { name: text("hub.translator_name") }),
+    frees: text("voicelib.remove_frees", { size: formatSize(status.translator?.installed ?? 0) ?? "" }),
+    lost: null,
+    spare: null,
+    inUse: null,
+    last: null,
   };
 }
 

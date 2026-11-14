@@ -20,7 +20,8 @@ import { ModelProgress } from "./ModelPanel";
 import { VoiceLibraryRows } from "./VoiceLibrary.tsx";
 import { ProviderKeys } from "./ProviderKeys";
 import { isPaidVoice, providerOf } from "./readingCost";
-import { sourcesLine, type LibraryId } from "./readingSources";
+import type { RemovalTarget } from "./modelRemoval";
+import { sourcesLine } from "./readingSources";
 import type { Models } from "./useModels";
 import type { TranslationSettings } from "./translation";
 import { TranslationSources } from "./TranslationSources";
@@ -36,8 +37,9 @@ export type SourcesProps = {
   reading: boolean;
   /** RE-PLAY-030: the translators, between the libraries and the API keys. */
   translation?: ReactNode;
-  /** Asks to remove a library: the app opens the confirm. Nothing goes before it. */
-  onRemove: (id: LibraryId) => void;
+  /** Asks to remove a library or the translator, naming the button that
+   * asked: the app opens the confirm. Nothing goes before it. */
+  onRemove: (id: RemovalTarget, opener?: HTMLElement) => void;
   /** The confirm is open: the sheet must not dismiss itself under it. */
   confirming?: boolean;
 };
@@ -84,7 +86,8 @@ export function SourcesHub({ onClose, translationSummary, translationSettings, o
     <ReadingSources {...sources} translation={
       <TranslationSources settings={translationSettings} summary={translationSummary}
         onOpenSettings={onOpenTranslation} disabled={downloading}
-        models={sources.models} reading={sources.reading} />
+        models={sources.models} reading={sources.reading}
+        onRemove={(opener) => sources.onRemove("translator", opener)} />
     } />
   );
   /* A download in flight stands at the TOP of the page, under its caption:

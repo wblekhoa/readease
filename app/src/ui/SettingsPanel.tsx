@@ -174,7 +174,7 @@ export function SettingsPanel({
   /** The device the voice plays through, from the host (HIG 3.21). */
   output?: { name: string; default: boolean } | null;
   /** Asks to remove a library; the app opens the confirm. */
-  onRemove: (id: LibraryId) => void;
+  onRemove: (id: LibraryId, opener?: HTMLElement) => void;
   /** The confirm is open: this panel must not dismiss itself under it. */
   confirming?: boolean;
   onClose: () => void;

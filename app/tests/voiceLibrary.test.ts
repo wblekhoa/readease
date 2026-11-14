@@ -13,6 +13,8 @@ import {
   libraryRows,
   removeDialogCopy,
   rowSubtitle,
+  translationInUse,
+  translatorRemoveCopy,
   voiceAfterRemoval,
   voicesInUse,
   type LibraryRow,
@@ -436,4 +438,25 @@ test("featured voices: VieNeu arriving adds its pair, a switch between its build
   );
   // The person took the pair off; a precision switch is not an arrival.
   assert.equal(featuredAfterArrival({ shortlist: [HEART.id], before: fp32, after: int8, chosen: true }), null);
+});
+
+// RE-VOICE-020: the translation voice counts as in use only while translation is on.
+test("translationInUse: the translation voice only when translation is on", () => {
+  const settings = { enabled: true, provider: "auto", source: "auto", target: "vi", model: "", voice: NGOC_LINH.id,
+    sources: { scan: true, paste: false, library: false } } as const;
+  assert.equal(translationInUse(settings, [DUC_TRI, NGOC_LINH]), NGOC_LINH.id);
+  assert.equal(translationInUse({ ...settings, enabled: false }, [DUC_TRI, NGOC_LINH]), null);
+});
+
+// RE-PLAY-031: removing the translator asks first, in the same dialog.
+test("dialog: the translator's confirm names it and the size it frees, and nothing else", () => {
+  const st = status({ translator: { ready: true, installed: 1_133_080_448, download_bytes: 1_133_080_448, path: "/x" } });
+  setLanguage("vi");
+  assert.deepEqual(translatorRemoveCopy(st), {
+    title: "Xóa Bộ dịch ReadEase?", frees: "Trả lại 1,1 GB.", lost: null, spare: null, inUse: null, last: null,
+  });
+  setLanguage("en");
+  assert.equal(translatorRemoveCopy(st).title, "Remove ReadEase translator?");
+  assert.equal(translatorRemoveCopy(st).frees, "Frees 1.1 GB.");
+  setLanguage("vi");
 });
