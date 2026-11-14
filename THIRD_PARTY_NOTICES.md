@@ -147,9 +147,11 @@ Fourteen short clips give the VoxCPM2 voices their sound
 13/11/2026 with **VoxCPM2** (OpenBMB, Apache-2.0; run as the
 `mlx-community/VoxCPM2-8bit` conversion) from a written description of a
 speaker, then chosen by the maintainer by ear. They are not recordings of
-anyone. The VoxCPM2 model and its runtime are not in the bundle: they are
-downloaded separately onto the reader's Mac. The public-release audit pins
-each clip by hash, like the chimes.
+anyone. The VoxCPM2 model and its runtime are not in the bundle: the weights
+are downloaded on request onto the reader's Mac (`legal/MODEL_PROVENANCE.md`),
+and the runtime, `voxcpm-server`, is built separately
+(`scripts/build-voxcpm-runtime.sh`) and not distributed with this release.
+The public-release audit pins each clip by hash, like the chimes.
 
 ### Optional, off by default, never bundled
 
