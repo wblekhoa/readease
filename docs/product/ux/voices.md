@@ -52,7 +52,7 @@ relations:
   partial (**Tải tiếp**), with only what is left to fetch ("Còn 85,7 MB" / "85.7 MB left"). A VieNeu build download that is
   cancelled or fails while the app runs puts the build used before back, with no action from the person, when that
   build is whole on disk; otherwise the engine stays on the partial build and the note asks the person to choose a build in the library
-  when another is whole, or says no VieNeu build is ready yet when none is. The sizes shown are the ones the engine reports. Every row button is neutral: the accent stays for one action per screen
+  when another is whole or when the status cannot be read, or says no VieNeu build is ready yet when none is. The sizes shown are the ones the engine reports. Every row button is neutral: the accent stays for one action per screen
   (**Bắt đầu đọc** on the first run). On a Mac with 8 GB of memory or less the Standard row reads "330 MB · Hợp máy
   8 GB" ("330 MB · Suits 8 GB Macs"). Buttons are disabled, with the reason as their title, while a download, a
   removal, a reading or an export runs.
@@ -76,7 +76,7 @@ relations:
   No voice is blocked for the text's language - when the open text is in the other language the app shows one sentence
   and one button suggesting a fitting voice.
 - **Translated selections**: The single footer Translate opener includes its chevron and opens an enable switch, target-language settings and matching local voices through the shared picker with preview/favorites; the adjacent Voice settings opens the effective voice and shared speed. A compact scoped translation status/link is also visible in Voice settings and Voices & models. The original voice picker and paid-provider controls are hidden for translated selections; book/Paste settings retain their own voice. Translation setup is in a collapsed Translation options section (see `ux/reading.md`).
-- **Voice picker**: the layer is at most 28 rem tall and the list scrolls inside it. With more than 8 voices a search field ("Tìm giọng") is pinned at its top with the focus in it when it opens; Arrow Down goes into the first row, Escape empties the query first and closes on an empty one, and with no match one muted line says "Không có giọng nào khớp" (RE-VOICE-024).
+- **Voice picker**: the layer is at most 28 rem tall and the list scrolls inside it. With more than 8 voices a search field ("Tìm giọng") is pinned at its top with the focus in it when it opens; Arrow Down goes into the first row and Arrow Up from the first row comes back to the field, Escape empties the query first and closes on an empty one (opened with the mouse, it leaves the focus off the button, so the next Space still pauses the reading; opened with the keys, it returns it there), the field stays where it is while typing, also when the layer opens above the button, and with no match one muted line says "Không có giọng nào khớp" (RE-VOICE-024).
 - **Voice list**: filter by language and gender, preview a sample, star favourites (favourites are listed first). A
   sample never starts while something is being read.
 - **API voices**: Add key → the provider is asked once; a key it refuses is not saved. The interface can ask whether a

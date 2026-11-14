@@ -2972,12 +2972,12 @@ class _Session:
             "ready": bool(ready),
             "precision": precision,
             "installed": {str(key): int(value) for key, value in builds.items()},
-            # Which builds are whole (files, codec, ready marker), judged as
-            # is_model_ready judges the build in use. Bytes alone cannot say.
             # So the shell can suggest the lighter build on an 8 GB Mac.
             "memory_bytes": _physical_memory(),
         }
         if whole_builds is not None:
+            # Which builds are whole (files, codec, ready marker), judged as
+            # is_model_ready judges the build in use. Bytes alone cannot say.
             status["whole"] = whole_builds
         english = self._english_engine
         if english is not None:

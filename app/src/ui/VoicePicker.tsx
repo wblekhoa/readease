@@ -27,9 +27,11 @@
  *
  * A long list (more than `SEARCH_FROM` voices) gets a search field pinned at
  * the top of the layer, where the focus lands when it opens; ↓ in it enters
- * the first row, and Escape empties it before it closes the layer. The layer
- * is never taller than `MAX_LAYER` - the list scrolls inside, under the
- * field. It is a named dialog holding buttons, not a listbox or
+ * the first row, ↑ from the first row comes back to it, and Escape empties
+ * it before it closes the layer. The layer is never taller than `MAX_LAYER`
+ * - the list scrolls inside, below the field, which stays put. Opened by
+ * the mouse, Escape does not hand the focus to the button (the next Space
+ * would press it, not pause the reading); opened by keys, it does. It is a named dialog holding buttons, not a listbox or
  * a menu: both of those forbid a button inside an item.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -41,7 +43,7 @@ import { CheckIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Presence } from "./motion";
 import { pressedByPointer } from "./patterns";
 import { isPaidVoice } from "./readingCost";
-import { SEARCH_FROM, filterVoiceGroups, groupTitle } from "./voiceSearch";
+import { filterVoiceGroups, groupTitle, searchShows } from "./voiceSearch";
 import { tidyName, voiceDescriptionShown, voiceGroups, type Voice } from "./voiceShortlist";
 
 /** What the button and a row call a voice: the name the voice list shows. */
@@ -91,12 +93,21 @@ export function VoicePicker({
      even when it opens again before the last one has faded out. */
   const [opens, setOpens] = useState(0);
   /* `bottom` instead of `top` above the button: the layer hangs from the
-     button, so it stays there when a search makes it shorter. */
-  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number; side: "below" | "above" | "over" } | null>(null);
+     button. `floor` is the height it opened with: while a query is in, the
+     layer keeps it, so the field at its top does not move as the list
+     shortens. */
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number; floor: number; side: "below" | "above" | "over" } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const searchingNow = useRef(false);
+  searchingNow.current = searching;
+  const floor = useRef(0);
   const own = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const byKeys = useRef(false);
+  /* How the layer was opened, for Escape: it stays set once the focus has
+     been placed (`byKeys` is spent by then). */
+  const openedByKeys = useRef(false);
   const fieldFocused = useRef(0);
   const sample = useRef(previewing);
   sample.current = previewing;
@@ -104,6 +115,8 @@ export function VoicePicker({
 
   const show = (keys: boolean) => {
     byKeys.current = keys;
+    openedByKeys.current = keys;
+    setSearching(false);
     setPlace(null);
     setOpens((count) => count + 1);
     setOpen(true);
@@ -128,11 +141,12 @@ export function VoicePicker({
       const width = box.offsetWidth;
       const limit = MAX_LAYER * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       const height = Math.min(box.scrollHeight, limit);
+      if (!searchingNow.current) floor.current = height;
       const left = Math.min(Math.max(at.right - width, MARGIN), Math.max(MARGIN, window.innerWidth - width - MARGIN));
       const below = window.innerHeight - at.bottom - LAYER_GAP - MARGIN;
       const above = at.top - LAYER_GAP - MARGIN;
-      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: Math.min(below, limit), side: "below" }); return; }
-      if (height <= above) { setPlace({ left, bottom: window.innerHeight - at.top + LAYER_GAP, maxHeight: Math.min(above, limit), side: "above" }); return; }
+      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: Math.min(below, limit), floor: floor.current, side: "below" }); return; }
+      if (height <= above) { setPlace({ left, bottom: window.innerHeight - at.top + LAYER_GAP, maxHeight: Math.min(above, limit), floor: floor.current, side: "above" }); return; }
       // Neither side holds the whole list (a short window: the panel stands
       // on the footer). Over the button, then, the way the Mac's own pop-up
       // opens - the voice in use level with it - rather than a list that
@@ -142,7 +156,7 @@ export function VoicePicker({
       const row = box.querySelector<HTMLElement>('[data-voice-row]:has(button[aria-current="true"])');
       const level = row ? row.offsetTop + row.offsetHeight / 2 : shownHeight / 2;
       const top = Math.min(Math.max(at.top + at.height / 2 - level, MARGIN), window.innerHeight - MARGIN - shownHeight);
-      setPlace({ left, top, maxHeight: full, side: "over" });
+      setPlace({ left, top, maxHeight: full, floor: floor.current, side: "over" });
     };
     measure();
     window.addEventListener("resize", measure);
@@ -200,7 +214,9 @@ export function VoicePicker({
         // Escape too, and would go with it.
         event.preventDefault();
         event.stopImmediatePropagation();
-        close(inside(at));
+        // Inside by the keyboard: back to the button. The field of a layer
+        // the mouse opened holds the focus only because it was put there.
+        close(inside(at) && (openedByKeys.current || !field));
         return;
       }
       if (!(at instanceof HTMLElement) || !box.contains(at)) return;
@@ -216,6 +232,16 @@ export function VoicePicker({
         return;
       }
       const rows = [...box.querySelectorAll<HTMLElement>("[data-voice-row]")];
+      if (!field && event.key === "ArrowUp" && rows.length) {
+        // From the first row, back up to the field when there is one.
+        const search = box.querySelector<HTMLInputElement>("input[data-voice-search]");
+        if (search && rows[0].contains(at)) {
+          event.preventDefault();
+          event.stopPropagation();
+          search.focus({ preventScroll: true });
+          return;
+        }
+      }
       if (field) {
         // Typing keeps its keys; only ↓ leaves the field, into the first row.
         if (event.key !== "ArrowDown" || !rows.length) return;
@@ -324,7 +350,8 @@ export function VoicePicker({
                  on one line beside the two buttons. The style is what tells
                  two voices apart, and at 21rem it was the part the ellipsis
                  took; at 24rem it still broke before its last word. */
-              className={`${place?.side === "above" ? "origin-bottom-right" : place?.side === "over" ? "origin-right" : "origin-top-right"} max-h-[inherit] w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-2 shadow-lifted`}
+              style={searching && place?.side === "above" ? { minHeight: place.floor } : undefined}
+              className={`${place?.side === "above" ? "origin-bottom-right" : place?.side === "over" ? "origin-right" : "origin-top-right"} flex max-h-[inherit] w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden shadow-lifted`}
             >
               <PickerRows
                 voices={voices}
@@ -340,6 +367,7 @@ export function VoicePicker({
                 onPreview={onPreview}
                 onStopPreview={onStopPreview}
                 onFavorite={onFavorite}
+                onSearching={setSearching}
               />
             </Surface>
           </div>
@@ -360,12 +388,15 @@ function PickerRows({
   onPreview,
   onStopPreview,
   onFavorite,
+  onSearching,
 }: {
   voices: readonly Voice[];
   favorites: readonly string[];
   value: string;
   locked: boolean;
   previewing: string | null;
+  /** Whether a query is in the field. */
+  onSearching: (on: boolean) => void;
   onChoose: (id: string) => void;
   onPreview: (id: string) => void;
   onStopPreview: () => void;
@@ -375,78 +406,84 @@ function PickerRows({
   // jumped to the top under the pointer would be a row lost.
   const [pinned] = useState(() => [...favorites]);
   const [query, setQuery] = useState("");
-  const searchable = voices.length > SEARCH_FROM;
+  const searchable = searchShows(voices.length);
   const groups = filterVoiceGroups(voiceGroups(voices, pinned), searchable ? query : "");
+  const change = (next: string) => {
+    setQuery(next);
+    onSearching(next.trim() !== "");
+  };
   return (
     <>
       {searchable && (
-        /* Pinned: the list scrolls under it. Opaque, so a row never shows
-           through; it takes the layer's padding back to sit flush. */
-        <div className="sticky top-0 z-10 -mx-2 -mt-2 mb-1 bg-paper px-2 pb-1 pt-2">
+        /* Outside the scrolling list, so it needs no fill of its own: the
+           layer's glass shows behind it, the same in both themes. */
+        <div className="shrink-0 px-2 pb-1 pt-2">
           <SearchField
             label={text("voices.picker_search")}
             data-voice-search
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onEscape={() => setQuery("")}
+            onChange={(event) => change(event.target.value)}
+            onEscape={() => change("")}
             autoComplete="off"
             spellCheck={false}
           />
         </div>
       )}
-      {searchable && query.trim() && groups.length === 0 && (
-        <p className="m-0 px-3 py-2 text-sm text-ink-mute">{text("voices.picker_none")}</p>
-      )}
-      {groups.map((group) => (
-        <div key={group.kind}>
-          {group.kind !== "all" && (
-            <h3 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-ink-mute">{groupTitle(group.kind)}</h3>
-          )}
-          {group.voices.map((voice) => {
-            const name = shown(voice);
-            const about = voiceDescriptionShown(voice.label);
-            const chosen = voice.id === value;
-            const favorite = favorites.includes(voice.id);
-            const playing = previewing === voice.id;
-            return (
-              <div key={voice.id} data-voice-row className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-current={chosen ? "true" : undefined}
-                  onClick={() => onChoose(voice.id)}
-                  /* The menu row's corner and inset (MenuButton): 12px,
-                     concentric with the layer's 20 at an 8px inset. */
-                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2 text-left hover-wash"
-                >
-                  <span className="flex w-4 shrink-0 justify-center text-ink [&_svg]:h-4 [&_svg]:w-4">
-                    {chosen && <CheckIcon />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink">{name}</span>
-                    {/* Wraps rather than clips: a cloned voice's description is free text. */}
-                    {about && <span className="block text-xs text-ink-mute">{about}</span>}
-                  </span>
-                </button>
-                <IconButton
-                  onClick={() => (playing ? onStopPreview() : onPreview(voice.id))}
-                  disabled={locked}
-                  aria-label={text(playing ? "voices.stop_preview" : "voices.preview")}
-                  title={text(playing ? "voices.stop_preview" : "voices.preview")}
-                  className={playing ? "text-brand-600" : ""}
-                >
-                  {playing ? <StopIcon /> : <SpeakerIcon />}
-                </IconButton>
-                <FavoriteButton name={name} on={favorite} onToggle={() => onFavorite(voice.id)} />
-              </div>
-            );
-          })}
-        </div>
-      ))}
-      {/* A locked button shows no tooltip, so the reason is said here. */}
-      {locked && <p className="m-0 px-3 pb-1 pt-2 text-xs text-ink-mute">{text("voices.preview_while_reading")}</p>}
-      {voices.some((voice) => isPaidVoice(voice.id)) && (
-        <p className="m-0 px-3 pb-1 pt-2 text-xs text-ink-mute">{text("voices.paid_preview")}</p>
-      )}
+      <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 ${searchable ? "pt-0" : "pt-2"}`}>
+        {searchable && query.trim() && groups.length === 0 && (
+          <p className="m-0 px-3 py-2 text-sm text-ink-mute">{text("voices.picker_none")}</p>
+        )}
+        {groups.map((group) => (
+          <div key={group.kind}>
+            {group.kind !== "all" && (
+              <h3 className="m-0 px-3 pb-1 pt-2 text-xs font-semibold text-ink-mute">{groupTitle(group.kind)}</h3>
+            )}
+            {group.voices.map((voice) => {
+              const name = shown(voice);
+              const about = voiceDescriptionShown(voice.label);
+              const chosen = voice.id === value;
+              const favorite = favorites.includes(voice.id);
+              const playing = previewing === voice.id;
+              return (
+                <div key={voice.id} data-voice-row className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-current={chosen ? "true" : undefined}
+                    onClick={() => onChoose(voice.id)}
+                    /* The menu row's corner and inset (MenuButton): 12px,
+                       concentric with the layer's 20 at an 8px inset. */
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 py-2 text-left hover-wash"
+                  >
+                    <span className="flex w-4 shrink-0 justify-center text-ink [&_svg]:h-4 [&_svg]:w-4">
+                      {chosen && <CheckIcon />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">{name}</span>
+                      {/* Wraps rather than clips: a cloned voice's description is free text. */}
+                      {about && <span className="block text-xs text-ink-mute">{about}</span>}
+                    </span>
+                  </button>
+                  <IconButton
+                    onClick={() => (playing ? onStopPreview() : onPreview(voice.id))}
+                    disabled={locked}
+                    aria-label={text(playing ? "voices.stop_preview" : "voices.preview")}
+                    title={text(playing ? "voices.stop_preview" : "voices.preview")}
+                    className={playing ? "text-brand-600" : ""}
+                  >
+                    {playing ? <StopIcon /> : <SpeakerIcon />}
+                  </IconButton>
+                  <FavoriteButton name={name} on={favorite} onToggle={() => onFavorite(voice.id)} />
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {/* A locked button shows no tooltip, so the reason is said here. */}
+        {locked && <p className="m-0 px-3 pb-1 pt-2 text-xs text-ink-mute">{text("voices.preview_while_reading")}</p>}
+        {voices.some((voice) => isPaidVoice(voice.id)) && (
+          <p className="m-0 px-3 pb-1 pt-2 text-xs text-ink-mute">{text("voices.paid_preview")}</p>
+        )}
+      </div>
     </>
   );
 }

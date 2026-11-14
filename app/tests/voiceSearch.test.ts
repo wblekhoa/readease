@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { setLanguage } from "../src/i18n.ts";
-import { SEARCH_FROM, filterVoiceGroups, groupTitle } from "../src/ui/voiceSearch.ts";
+import { filterVoiceGroups, groupTitle, searchShows } from "../src/ui/voiceSearch.ts";
 import { voiceGroups, type Voice } from "../src/ui/voiceShortlist.ts";
 
 const NGOC: Voice = { id: "ngoc-huyen", label: "Ngọc Huyền - Nữ · Bắc · Phong cách kể chuyện" };
@@ -69,6 +69,20 @@ test("a single list with no headings is still found by its engine's name", () =>
   assert.equal(filterVoiceGroups(one, "openai")[0].voices.length, 2);
 });
 
-test("the search shows from nine voices up", () => {
-  assert.equal(SEARCH_FROM, 8);
+test("a starred voice is found by its engine's title too, not only by Favourites", () => {
+  const starred = voiceGroups([NGOC, DUC, ALLOY, NOVA, HEART], [ALLOY.id, DUC.id]);
+  assert.equal(starred[0].kind, "starred");
+  assert.deepEqual(ids(filterVoiceGroups(starred, "openai")), [
+    ["starred", [ALLOY.id]],
+    ["openai", [NOVA.id]],
+  ]);
+  assert.deepEqual(ids(filterVoiceGroups(starred, "tren may")).map(([kind]) => kind), ["starred", "vieneu", "kokoro"]);
+  assert.deepEqual(ids(filterVoiceGroups(starred, "kokoro")), [["kokoro", [HEART.id]]]);
+});
+
+test("the search field shows only when there are more than eight voices", () => {
+  assert.equal(searchShows(0), false);
+  assert.equal(searchShows(8), false);
+  assert.equal(searchShows(9), true);
+  assert.equal(searchShows(40), true);
 });
