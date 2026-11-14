@@ -29,6 +29,10 @@ class FakeVoxcpm(FakeEnglish):
     engine_version = "fake-voxcpm"
     model_revision = "voxcpm-1"
     is_runtime_ready = True
+    runtime_current = True
+    has_runtime_pin = False
+    remaining = 3_221_000_000
+    archive = 0
     #: None: the weights are there exactly when the voices are ready.
     weights = None
 
@@ -40,6 +44,9 @@ class FakeVoxcpm(FakeEnglish):
     @property
     def is_weights_ready(self) -> bool:
         return self.ready if self.weights is None else self.weights
+
+    def download_bytes(self) -> int:
+        return self.remaining + self.archive
 
     def voices(self) -> tuple[Voice, ...]:
         return tuple(Voice(id=voice.id, label=voice.label) for voice in VOICES[:2])
@@ -113,6 +120,27 @@ class VoxcpmOnTheWireTests(unittest.TestCase):
         self.assertIs(block["supported"], True)
         self.assertTrue(block["runtime"])
         self.assertGreater(block["download_bytes"], 3_000_000_000)
+
+    def test_A8_status_says_whether_a_runtime_can_be_downloaded_and_is_current(self) -> None:
+        # No pin ships yet: nothing to download, whatever the Mac.
+        block = self._status(FakeVoxcpm())
+        self.assertIs(block["runtime_download"], False)
+        self.assertIs(block["runtime_current"], True)
+        # A pin, a Mac that can run it, and a runtime that is not the pinned one.
+        voxcpm = FakeVoxcpm(ready=False)
+        voxcpm.has_runtime_pin = True
+        voxcpm.runtime_current = False
+        voxcpm.is_runtime_ready = False
+        voxcpm.archive = 87_000_000
+        block = self._status(voxcpm)
+        self.assertIs(block["runtime_download"], True)
+        self.assertIs(block["runtime_current"], False)
+        self.assertIs(block["runtime"], False)
+        # download_bytes is the engine's: remaining weights plus the archive.
+        self.assertEqual(block["download_bytes"], 3_221_000_000 + 87_000_000)
+        # The same pin on a Mac that cannot run it offers nothing.
+        for machine, memory in (("x86_64", 64 * GIB), ("arm64", 8 * GIB), ("arm64", None)):
+            self.assertIs(self._status(voxcpm, machine=machine, memory=memory)["runtime_download"], False)
 
     def test_status_says_unsupported_off_apple_silicon_or_under_16_gb(self) -> None:
         self.assertIs(self._status(FakeVoxcpm(), machine="x86_64", memory=64 * GIB)["supported"], False)

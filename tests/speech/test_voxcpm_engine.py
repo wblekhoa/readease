@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+import shutil
 import subprocess
 import sys
+import tarfile
+import types
 import tempfile
 import textwrap
 import threading
@@ -15,6 +20,8 @@ from unittest import mock
 import numpy as np
 
 from vieneu_reader.speech.voxcpm import engine as voxcpm
+from vieneu_reader.speech.voxcpm import model as voxcpm_model
+from vieneu_reader.speech.voxcpm import runtime
 from vieneu_reader.speech.voxcpm.voices import VOICE_IDS, VOICES, voice_of
 
 # Speaks every sentence as a 0.5 s tone at 0.5 full scale; "boom" fails.
@@ -94,13 +101,24 @@ class ReadyModel:
     def __init__(self, path: Path):
         self.path = path
         self.removed = 0
+        #: Bytes the weights still need; `events` records the order of a job.
+        self.remaining = 0
+        self.events: list[str] = []
+
+    def remaining_bytes(self) -> int:
+        return self.remaining
+
+    def prepare_model(self, progress) -> None:
+        self.events.append("weights")
+        progress(0.5, "half")
+        progress(1.0, "done")
 
     def remove(self) -> bool:
         self.removed += 1
         return True
 
 
-class VoxcpmEngineTests(unittest.TestCase):
+class EngineCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -148,6 +166,8 @@ class VoxcpmEngineTests(unittest.TestCase):
         self.assertTrue(all(process.poll() is not None for process in self.processes))
         return raised.exception
 
+
+class VoxcpmEngineTests(EngineCase):
     # ---- a runtime that misbehaves ----------------------------------------
 
     def test_a_runtime_that_never_says_ready_times_out(self):
@@ -371,6 +391,241 @@ class VoxcpmEngineTests(unittest.TestCase):
         self.assertIn("+voxcpm-", self.engine.model_revision)
         self.assertEqual(self.engine.gender_of("voxcpm:gia-phong"), "male")
         self.assertEqual(voice_of("voxcpm:diem-my").name, "Diễm My")
+
+
+HEX = "0123456789abcdef" * 4
+# Says `version` in its ready line, or none when it is None.
+def versioned_server(version):
+    document = {"ready": True, "metal": False}
+    if version is not None:
+        document["version"] = version
+    return textwrap.dedent(f"""
+        import json, sys
+        print(json.dumps({document!r}), flush=True)
+        for line in sys.stdin:
+            pass
+    """)
+
+
+class RuntimeIdentityTests(EngineCase):
+    """The runtime build is part of what the engine answers for (A7)."""
+
+    def pinned(self, version="1"):
+        for name, value in (("RUNTIME_VERSION", version), ("URL", "https://example.invalid/r.tar.xz"),
+                            ("SHA256", HEX), ("BYTES", 1000), ("UNPACKED_BYTES", 4000)):
+            patch = mock.patch.object(runtime, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def mark_current(self):
+        (self.models / runtime.DIRECTORY / runtime.MARKER).write_text(
+            '{"version": "%s", "sha256": "%s"}' % (runtime.RUNTIME_VERSION, HEX))
+
+    def test_A7_the_runtime_version_is_part_of_the_cache_identity(self):
+        self.assertTrue(self.engine.model_revision.endswith("+rt-" + runtime.RUNTIME_VERSION))
+        before = self.engine.model_revision
+        with mock.patch.object(runtime, "RUNTIME_VERSION", "2"):
+            self.assertNotEqual(self.engine.model_revision, before)
+            self.assertTrue(self.engine.model_revision.endswith("+rt-2"))
+
+    def test_A7_a_ready_line_with_another_version_is_refused(self):
+        for pinned in (False, True):
+            with self.subTest(pinned=pinned):
+                if pinned:
+                    self.pinned()
+                    self.mark_current()
+                engine = self.engine_on(versioned_server("9"), start_timeout=10)
+                error = self.assert_fails_fast(engine)
+                self.assertEqual(str(error), voxcpm_model.START_MESSAGE)
+                self.processes.clear()
+
+    def test_A7_a_ready_line_with_the_pinned_version_is_accepted(self):
+        self.pinned("7")
+        self.mark_current()
+        engine = self.engine_on(versioned_server("7"), start_timeout=10)
+        self.assertTrue(engine.warm())
+
+    def test_A7_no_version_is_refused_only_when_a_pin_names_one(self):
+        # A hand-installed runtime of today's build says nothing: fine with no pin.
+        quiet = self.engine_on(versioned_server(None), start_timeout=10)
+        self.assertTrue(quiet.warm())
+        quiet._stop()
+        self.processes.clear()
+        self.pinned()
+        self.mark_current()
+        error = self.assert_fails_fast(self.engine_on(versioned_server(None), start_timeout=10))
+        self.assertEqual(str(error), voxcpm_model.START_MESSAGE)
+
+    def test_A6_a_side_loaded_runtime_is_absent_once_a_pin_exists(self):
+        self.assertTrue(self.engine.is_runtime_ready)
+        self.assertTrue(self.engine.runtime_current)
+        self.pinned()
+        self.assertTrue(self.engine.has_runtime_pin)
+        self.assertFalse(self.engine.is_runtime_ready)
+        self.assertFalse(self.engine.runtime_current)
+        self.assertFalse(self.engine.is_model_ready)
+        self.mark_current()
+        self.assertTrue(self.engine.is_runtime_ready)
+
+
+class RuntimeDownloadTests(EngineCase):
+    """prepare, size and Remove with a pin (A8). No network: a fake fetcher
+    lands a small runtime archive, and a fake disk says how much is free."""
+
+    def setUp(self):
+        super().setUp()
+        # Today's side-loaded runtime is replaced by the download.
+        shutil.rmtree(self.models / runtime.DIRECTORY)
+        self.archive = self.models / "built.tar.xz"
+        script = b'#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1; fi\n'
+        with tarfile.open(self.archive, "w:xz") as tar:
+            info = tarfile.TarInfo("voxcpm-server")
+            info.type = tarfile.DIRTYPE
+            info.mode = 0o755
+            tar.addfile(info)
+            info = tarfile.TarInfo("voxcpm-server/voxcpm-server")
+            info.size, info.mode = len(script), 0o755
+            tar.addfile(info, io.BytesIO(script))
+        digest = hashlib.sha256(self.archive.read_bytes()).hexdigest()
+        for name, value in (("RUNTIME_VERSION", "1"), ("URL", "https://example.invalid/r.tar.xz"),
+                            ("SHA256", digest), ("BYTES", self.archive.stat().st_size),
+                            ("UNPACKED_BYTES", len(script))):
+            patch = mock.patch.object(runtime, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.fetched: list[str] = []
+        self.free = 100 << 30
+
+    def fetch(self, url, target, expected, progress):
+        self.fetched.append(url)
+        self.model.events.append("runtime")
+        target.write_bytes(self.archive.read_bytes())
+        progress(self.archive.stat().st_size)
+
+    def engine_for(self, **options):
+        disk = lambda path: types.SimpleNamespace(total=self.free * 2, used=0, free=self.free)
+        return voxcpm.VoxcpmSpeechEngine(
+            self.models, model=self.model, runtime_fetcher=self.fetch, disk_usage=disk, **options)
+
+    def test_A8_download_bytes_is_the_remaining_weights_plus_the_archive(self):
+        engine = self.engine_for()
+        self.model.remaining = 3_000
+        self.assertEqual(engine.download_bytes(), 3_000 + runtime.BYTES)
+        self.model.remaining = 0
+        self.assertEqual(engine.download_bytes(), runtime.BYTES)
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(engine.download_bytes(), 0)
+
+    def test_A8_the_runtime_comes_first_then_the_weights_on_one_weighted_bar(self):
+        engine = self.engine_for()
+        self.model.remaining = 10 * runtime.BYTES
+        seen: list[tuple[float, str]] = []
+        engine.prepare_model(lambda fraction, message: seen.append((fraction, message)))
+
+        self.assertEqual(self.model.events, ["runtime", "weights"])
+        self.assertTrue(engine.is_runtime_ready)
+        fractions = [fraction for fraction, _ in seen]
+        self.assertEqual(fractions, sorted(fractions))
+        self.assertEqual(fractions[-1], 1.0)
+        # The runtime is 1/11 of the bytes: the bar is there when it finishes.
+        share = 1 / 11
+        self.assertAlmostEqual(max(f for f in fractions if f <= share + 1e-9), share, places=6)
+        self.assertTrue(any(f > share + 1e-6 for f in fractions))
+
+    def test_A8_a_current_runtime_is_not_fetched_again(self):
+        engine = self.engine_for()
+        engine.prepare_model(lambda *_: None)
+        self.fetched.clear()
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(self.fetched, [])
+
+    def test_A8_a_full_disk_is_refused_before_the_first_byte(self):
+        engine = self.engine_for()
+        self.model.remaining = 3_000_000_000
+        self.free = 1 << 30
+        with self.assertRaises(voxcpm_model.VoxcpmModelError) as raised:
+            engine.prepare_model(lambda *_: None)
+        self.assertEqual(str(raised.exception), voxcpm_model.DISK_MESSAGE)
+        self.assertEqual((self.fetched, self.model.events), ([], []))
+        self.assertFalse((self.models / runtime.DIRECTORY).exists())
+
+    def test_A8_the_disk_check_counts_the_archive_and_its_unpacked_size(self):
+        engine = self.engine_for()
+        self.model.remaining = 1_000
+        needed = 1_000 + runtime.BYTES + runtime.UNPACKED_BYTES + voxcpm.DISK_MARGIN_BYTES
+        self.free = needed - 1
+        with self.assertRaises(voxcpm_model.VoxcpmModelError):
+            engine.prepare_model(lambda *_: None)
+        self.free = needed
+        engine.prepare_model(lambda *_: None)
+
+    def test_A8_the_disk_is_asked_about_the_nearest_existing_folder(self):
+        asked: list[Path] = []
+        engine = voxcpm.VoxcpmSpeechEngine(
+            self.models / "not" / "yet", model=self.model, runtime_fetcher=self.fetch,
+            disk_usage=lambda path: asked.append(path) or types.SimpleNamespace(free=1 << 40))
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(asked, [self.models])
+
+    def test_A8_a_failed_runtime_never_starts_the_weights(self):
+        def broken(url, target, expected, progress):
+            raise ConnectionError("offline")
+
+        engine = voxcpm.VoxcpmSpeechEngine(
+            self.models, model=self.model, runtime_fetcher=broken,
+            disk_usage=lambda path: types.SimpleNamespace(free=1 << 40))
+        with self.assertRaises(voxcpm_model.VoxcpmModelError):
+            engine.prepare_model(lambda *_: None)
+        self.assertEqual(self.model.events, [])
+
+    def test_A8_installed_size_and_remove_cover_both_with_a_pin(self):
+        engine = self.engine_for()
+        engine.prepare_model(lambda *_: None)
+        self.model.path.mkdir(exist_ok=True)
+        (self.model.path / "model.safetensors").write_bytes(b"x" * 10)
+        runtime_size = runtime.installed_size(self.models)
+        self.assertGreater(runtime_size, 0)
+        self.assertEqual(engine.installed_size(), 10 + runtime_size)
+        self.assertTrue(engine.remove())
+        self.assertFalse((self.models / runtime.DIRECTORY).exists())
+        self.assertEqual(self.model.removed, 1)
+
+    def test_A8_remove_takes_a_runtime_even_when_the_weights_are_gone(self):
+        engine = self.engine_for()
+        engine.prepare_model(lambda *_: None)
+        self.model.remove = lambda: False
+        self.assertTrue(engine.remove())
+        self.assertFalse((self.models / runtime.DIRECTORY).exists())
+
+    def test_A8_staging_folders_are_swept_by_the_next_job(self):
+        engine = self.engine_for()
+        (self.models / runtime.DIRECTORY / ".staging-old" / "voxcpm-server").mkdir(parents=True)
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(
+            sorted(path.name for path in (self.models / runtime.DIRECTORY).iterdir()),
+            [runtime.MARKER, "voxcpm-server"])
+
+    def test_without_a_pin_nothing_is_downloaded_and_the_runtime_is_kept(self):
+        for name in ("URL", "SHA256"):
+            patch = mock.patch.object(runtime, name, "")
+            patch.start()
+            self.addCleanup(patch.stop)
+        engine = self.engine_for()
+        with self.assertRaises(voxcpm_model.VoxcpmModelError) as raised:
+            engine.prepare_model(lambda *_: None)
+        self.assertEqual(str(raised.exception), voxcpm_model.NO_RUNTIME_MESSAGE)
+        self.assertEqual(self.fetched, [])
+        # A side-loaded runtime: weights download as before; Remove keeps it.
+        executable = self.models / runtime.DIRECTORY / runtime.EXECUTABLE
+        executable.parent.mkdir(parents=True)
+        executable.write_text("#!/bin/sh\n")
+        executable.chmod(0o755)
+        self.model.remaining = 5
+        engine.prepare_model(lambda *_: None)
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(engine.download_bytes(), 5)
+        self.assertTrue(engine.remove())
+        self.assertTrue(executable.is_file())
 
 
 class LimiterTests(unittest.TestCase):

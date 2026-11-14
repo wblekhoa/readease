@@ -33,7 +33,10 @@ from vieneu_reader.domain.segmenter import normalize_paragraph
 from vieneu_reader.speech.contracts import SynthesisSettings
 from vieneu_reader.speech.kokoro import trim_edges
 from vieneu_reader.speech.voxcpm import numbers
-from vieneu_reader.speech.voxcpm.model import MODEL_REVISION, VoxcpmModel, VoxcpmModelError
+from vieneu_reader.speech.voxcpm import runtime
+from vieneu_reader.speech.voxcpm.model import (
+    DISK_MESSAGE, MODEL_REVISION, NO_RUNTIME_MESSAGE, START_MESSAGE, VoxcpmModel, VoxcpmModelError,
+)
 from vieneu_reader.speech.voxcpm.voices import (
     REFERENCE_TEXT, VOICES, VoxcpmVoice, voice_of, voices_digest,
 )
@@ -42,8 +45,10 @@ from vieneu_reader.speech.voxcpm.voices import (
 #: from digits is not replayed.
 ENGINE_VERSION = "voxcpm2-mlx-2"
 SAMPLE_RATE = 48_000
-RUNTIME_DIRECTORY = "voxcpm-runtime"
-RUNTIME_EXECUTABLE = Path("voxcpm-server") / "voxcpm-server"
+RUNTIME_DIRECTORY = runtime.DIRECTORY
+RUNTIME_EXECUTABLE = runtime.EXECUTABLE
+#: Kept free beyond what a download needs, for the partial files and the OS.
+DISK_MARGIN_BYTES = 256 << 20
 #: Same slice length as the English voice, for the same look-ahead and stop.
 SLICE_SECONDS = 0.3
 #: A new runtime's very first launch measured 30.9 s (macOS checks the
@@ -56,6 +61,9 @@ REPLY_LIMIT_BYTES = 1 << 20
 LIMIT_CEILING = 10 ** (-1.5 / 20)
 _LIMIT_BLOCK = SAMPLE_RATE // 200  # 5 ms
 _LIMIT_HOLD_BLOCKS = 3  # each dip held 15 ms on either side
+
+
+_DOWNLOADING = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"
 
 
 class VoxcpmSpeechError(RuntimeError):
@@ -129,12 +137,16 @@ class VoxcpmSpeechEngine:
         models_path: Path,
         *,
         model: VoxcpmModel | None = None,
+        runtime_fetcher: Callable[..., None] | None = None,
+        disk_usage: Callable[[Path], Any] | None = None,
         process_factory: Callable[[list[str]], Any] | None = None,
         start_timeout: float = START_TIMEOUT_SECONDS,
         sentence_timeout: float = SENTENCE_TIMEOUT_SECONDS,
     ):
         self._models_path = Path(models_path)
         self._model = model or VoxcpmModel(self._models_path)
+        self._runtime_fetcher = runtime_fetcher
+        self._disk_usage = disk_usage or shutil.disk_usage
         self._spawn = process_factory or _spawn
         self._start_timeout = start_timeout
         self._sentence_timeout = sentence_timeout
@@ -160,7 +172,8 @@ class VoxcpmSpeechEngine:
     @property
     def model_revision(self) -> str:
         # The voices are part of the sound: the audio cache keys on this.
-        return f"{MODEL_REVISION}+voxcpm-{voices_digest()}"
+        # The runtime is part of the sound too: another build may speak another way.
+        return f"{MODEL_REVISION}+voxcpm-{voices_digest()}+rt-{runtime.RUNTIME_VERSION}"
 
     # ---- what is on this Mac ---------------------------------------------
 
@@ -169,9 +182,28 @@ class VoxcpmSpeechEngine:
         return self._models_path / RUNTIME_DIRECTORY / RUNTIME_EXECUTABLE
 
     @property
+    def has_runtime_pin(self) -> bool:
+        """This build knows a runtime it can download (none is published yet)."""
+        return runtime.has_pin()
+
+    @property
     def is_runtime_ready(self) -> bool:
-        path = self.runtime_path
-        return path.is_file() and os.access(path, os.X_OK)
+        """With a pin: the installed runtime is that one (its `ready.json`);
+        without: an executable file, as before, so a hand-installed runtime
+        keeps working."""
+        return runtime.is_current(self._models_path)
+
+    @property
+    def runtime_current(self) -> bool:
+        return self.is_runtime_ready
+
+    def download_bytes(self) -> int:
+        """What a download would fetch now: the weights not yet whole, and the
+        runtime archive when this Mac lacks the pinned one."""
+        total = int(self._model.remaining_bytes())
+        if self.has_runtime_pin and not self.runtime_current:
+            total += runtime.BYTES
+        return total
 
     @property
     def is_weights_ready(self) -> bool:
@@ -183,12 +215,13 @@ class VoxcpmSpeechEngine:
         return self.is_runtime_ready and self.is_weights_ready
 
     def installed_size(self) -> int:
-        """The weights only: what Remove takes back. The runtime stays on
+        """What Remove takes back: the weights, and the runtime when a pin
+        says it can be downloaded again. Without a pin the runtime stays on
         this Mac (see `remove`), so counting it would leave a removed voice
         looking half downloaded."""
 
+        total = runtime.installed_size(self._models_path) if self.has_runtime_pin else 0
         root = self._model.path
-        total = 0
         try:
             if not root.is_dir() or root.is_symlink():
                 return 0
@@ -202,17 +235,51 @@ class VoxcpmSpeechEngine:
         return total
 
     def prepare_model(self, progress_callback: Callable[[float, str], None]) -> None:
-        if not self.is_runtime_ready:
+        """One job: the pinned runtime first when this Mac lacks it, then the
+        weights; one bar, weighted by bytes."""
+
+        pinned = self.has_runtime_pin
+        if not pinned and not self.is_runtime_ready:
             # Checked first: weights without the runtime are 3.2 GB that
-            # cannot speak.
-            raise VoxcpmModelError(
-                "Máy này chưa có bộ chạy giọng VoxCPM2, nên chưa tải giọng được."
-            )
-        self._model.prepare_model(progress_callback)
+            # cannot speak, and there is no runtime to download yet.
+            raise VoxcpmModelError(NO_RUNTIME_MESSAGE)
+        need_runtime = pinned and not self.runtime_current
+        weights = int(self._model.remaining_bytes())
+        runtime_bytes = runtime.BYTES if need_runtime else 0
+        # Before the first byte: a download that cannot fit is told so now,
+        # not after 3 GB. The unpacked runtime sits beside its archive.
+        needed = weights + runtime_bytes + (runtime.UNPACKED_BYTES if need_runtime else 0)
+        if needed:
+            self._check_space(needed + DISK_MARGIN_BYTES)
+        runtime.sweep(self._models_path)
+        share = runtime_bytes / (runtime_bytes + weights) if runtime_bytes + weights else 0.0
+        if need_runtime:
+            def runtime_progress(fraction: float) -> None:
+                progress_callback(share * fraction, _DOWNLOADING)
+
+            kwargs = {"fetch": self._runtime_fetcher} if self._runtime_fetcher else {}
+            runtime.install(self._models_path, runtime_progress, **kwargs)
+
+        def weights_progress(fraction: float, message: str) -> None:
+            progress_callback(share + (1.0 - share) * fraction, message)
+
+        self._model.prepare_model(weights_progress)
+
+    def _check_space(self, needed: int) -> None:
+        probe = self._models_path
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        try:
+            free = self._disk_usage(probe).free
+        except OSError:
+            return  # cannot tell: let the download try, as before
+        if free < needed:
+            raise VoxcpmModelError(DISK_MESSAGE)
 
     def remove(self) -> bool:
-        """Remove the weights (the 3.2 GB). The runtime stays: there is no
-        download for it yet, so removing it could not be undone.
+        """Remove the weights (the 3.2 GB), and the runtime when a pin says
+        it can be downloaded again. With no pin the runtime stays: there is no
+        download for it, so removing it could not be undone.
 
         Under the pipe lock, as `kokoro.py` removes under its own: a runtime
         that is speaking finishes its sentence first, then is stopped, so the
@@ -229,7 +296,10 @@ class VoxcpmSpeechEngine:
                 pass  # already gone
         with self._pipe_lock:
             self._stop()
-            return self._model.remove()
+            removed = self._model.remove()
+            if self.has_runtime_pin:
+                removed = runtime.remove(self._models_path) or removed
+            return removed
 
     # ---- speaking -------------------------------------------------------
 
@@ -369,7 +439,13 @@ class VoxcpmSpeechEngine:
         try:
             ready = self._reply(process, self._start_timeout)
             if not ready.get("ready"):
-                raise VoxcpmSpeechError("Không khởi động được giọng VoxCPM2.")
+                raise VoxcpmSpeechError(START_MESSAGE)
+            # A runtime of another build is refused. One that reports no
+            # version is an older hand-installed build: refused only once a
+            # pin says which build this app wants.
+            version = ready.get("version")
+            if (version is None and self.has_runtime_pin) or (version is not None and version != runtime.RUNTIME_VERSION):
+                raise VoxcpmSpeechError(START_MESSAGE)
         except VoxcpmSpeechError:
             self._stop()
             raise

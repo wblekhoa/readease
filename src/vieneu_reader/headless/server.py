@@ -139,7 +139,7 @@ from vieneu_reader.speech.kokoro import (
     DOWNLOAD_BYTES as ENGLISH_DOWNLOAD_BYTES,
     VOICE_IDS as ENGLISH_VOICE_IDS,
 )
-from vieneu_reader.speech.voxcpm.model import MODEL_FILES as VOXCPM_MODEL_FILES, is_supported as voxcpm_supported
+from vieneu_reader.speech.voxcpm.model import is_supported as voxcpm_supported
 from vieneu_reader.speech.voxcpm.voices import VOICE_IDS as VOXCPM_VOICE_IDS, VOICES as VOXCPM_VOICES
 from vieneu_reader.storage.errors import RepositoryCorruptionError
 from vieneu_reader.storage.repository import (
@@ -214,6 +214,14 @@ class VoxcpmEngine(EnglishEngine, Protocol):
 
     @property
     def is_weights_ready(self) -> bool: ...
+
+    @property
+    def has_runtime_pin(self) -> bool: ...
+
+    @property
+    def runtime_current(self) -> bool: ...
+
+    def download_bytes(self) -> int: ...
 
     def release_if_idle(self, idle_seconds: float, now: float | None = None) -> bool: ...
 
@@ -2969,18 +2977,26 @@ class _Session:
             }
         voxcpm = self._voxcpm_engine
         if voxcpm is not None:
+            supported = voxcpm_supported(platform.machine(), _physical_memory())
             status["voxcpm"] = {
                 "ready": bool(voxcpm.is_model_ready),
                 # Apple Silicon with 16 GB or more: a reading peaks near 7 GB.
-                "supported": voxcpm_supported(platform.machine(), _physical_memory()),
-                # The runtime has no download yet: without it this Mac cannot
-                # fetch the voices, and the page offers no button.
+                "supported": supported,
+                # The runtime this build can run is on this Mac.
                 "runtime": bool(voxcpm.is_runtime_ready),
+                # This build pins a runtime to download (none is published
+                # yet) and this Mac can run it.
+                "runtime_download": bool(voxcpm.has_runtime_pin and supported),
+                # The installed runtime is the pinned one; with no pin, an
+                # executable one put there by hand.
+                "runtime_current": bool(voxcpm.runtime_current),
                 # The weights whole on disk, with or without the runtime and
                 # whether or not this Mac could run them.
                 "weights_ready": bool(voxcpm.is_weights_ready),
                 "installed": int(voxcpm.installed_size()),
-                "download_bytes": sum(size for _, _, size in VOXCPM_MODEL_FILES),
+                # What a download would fetch now: the weights not yet whole
+                # plus the runtime archive when it is missing or stale.
+                "download_bytes": int(voxcpm.download_bytes()),
                 # How many voices the library brings, for the page.
                 "voices": len(VOXCPM_VOICES),
             }
