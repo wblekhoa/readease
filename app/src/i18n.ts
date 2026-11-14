@@ -1217,10 +1217,8 @@ const RUNTIME_EN: Record<string, string> = {
   "Tệp bộ dịch tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded translator does not match the verified file. Try downloading again.",
   // The VoxCPM2 voice's download, in the same voice as the translator's.
   "Giọng VoxCPM2 đã sẵn sàng.": "The VoxCPM2 voice is ready.",
-  // The engine words this phase with a size (`voxcpm/model.py`, which a test keeps
-  // translated); the shell drops it before showing the line (`progressMessage`),
-  // and neither English line states one: the row's size comes from the status.
-  "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…": "Downloading the VoxCPM2 voices…",
+  // The engine says this phase without a size (`voxcpm/model.py`, which a test
+  // keeps translated): the row's size comes from the status.
   "Đang tải giọng VoxCPM2…": "Downloading the VoxCPM2 voices…",
   "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the VoxCPM2 voice. Check your connection and free space, then try again.",
   "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded VoxCPM2 voice does not match the verified file. Try downloading again.",

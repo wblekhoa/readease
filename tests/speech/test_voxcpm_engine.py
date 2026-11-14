@@ -690,6 +690,26 @@ class RuntimeDownloadTests(EngineCase):
         self.assertTrue(executable.is_file())
 
 
+class NoSizeInSentencesTests(unittest.TestCase):
+    def test_no_voxcpm2_sentence_the_engine_says_states_the_download_size(self):
+        # The row shows the size from the status; a sentence carrying one would
+        # say it twice and go stale when the weights change.
+        import ast
+        import re
+
+        sources = Path(voxcpm_model.__file__).parent.glob("*.py")
+        sized = re.compile(r"\d[.,]?\d*\s?(GB|MB)")
+        said = [
+            (path.name, node.value)
+            for path in sources
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and "VoxCPM2" in node.value and "\n" not in node.value  # a sentence, not a docstring
+            and sized.search(node.value)
+        ]
+        self.assertEqual(said, [])
+
+
 class LimiterTests(unittest.TestCase):
     def test_quiet_audio_passes_unchanged(self):
         audio = np.full(4800, 0.2, dtype=np.float32)

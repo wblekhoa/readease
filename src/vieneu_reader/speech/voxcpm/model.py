@@ -135,7 +135,7 @@ class VoxcpmModel:
             progress_callback(1.0, _READY)
             return
         total = sum(size for _, _, size in MODEL_FILES)
-        downloading = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"
+        downloading = "Đang tải giọng VoxCPM2…"
         progress_callback(0.0, downloading)
         self.path.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._sweep_cut_off_downloads()

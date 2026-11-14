@@ -15,7 +15,7 @@ import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
 import { removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
-import { jobAfterProgress, progressMessage, type RemovalId } from "./voiceLibrary";
+import { jobAfterProgress, type RemovalId } from "./voiceLibrary";
 
 export type ModelJob = {
   /** Which language's model, when this app started the download; null for
@@ -89,7 +89,7 @@ export function useModels(): Models {
         // event that changes nothing visible keeps the job as it is.
         setJob((current) => jobAfterProgress(current, {
           progress: event.payload.progress,
-          message: progressMessage(event.payload.message),
+          message: event.payload.message,
         }));
       },
     );

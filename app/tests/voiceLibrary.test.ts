@@ -14,7 +14,6 @@ import {
   libraryOfJob,
   librariesForLanguage,
   libraryRows,
-  progressMessage,
   removeDialogCopy,
   rowSubtitle,
   translationInUse,
@@ -585,17 +584,11 @@ test("no string states the VoxCPM2 download size: the row and its progress read 
       if (/VoxCPM2/.test(line)) assert.doesNotMatch(line, sizeIn, `${key} (${language}) hardcodes a size`);
     }
   }
-  // The engine still words its weights phase with a size; the row shows it without.
-  const engineSaid = "Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…";
-  assert.equal(progressMessage(engineSaid), "Đang tải giọng VoxCPM2…");
+  // The engine's weights phase says no size either; its English twin states none.
+  const engineSaid = "Đang tải giọng VoxCPM2…";
   setLanguage("en");
-  assert.equal(runtime(progressMessage(engineSaid)), "Downloading the VoxCPM2 voices…");
-  // Whichever way the sentence arrives, its English states no size.
   assert.equal(runtime(engineSaid), "Downloading the VoxCPM2 voices…");
   setLanguage("vi");
-  // Other models' sentences, and the runtime phase, pass through untouched.
-  assert.equal(progressMessage("Đang tải bộ dịch (khoảng 1,1 GB)…"), "Đang tải bộ dịch (khoảng 1,1 GB)…");
-  assert.equal(progressMessage("Đang chuẩn bị giọng đọc…"), "Đang chuẩn bị giọng đọc…");
 });
 
 test("progress events: thousands of unpack events change the job once per percent, not once per event", () => {
