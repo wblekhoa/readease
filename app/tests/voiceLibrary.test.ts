@@ -364,6 +364,9 @@ test("when a remove may switch the build first: only with the other build on dis
   assert.equal(canSwitchBeforeRemove(status(), "fp32"), null, "no other build on disk: remove directly");
   assert.equal(canSwitchBeforeRemove(status({ installed: { fp32: 626 * MB, int8: 900 } }), "fp32"), null, "a stray file is not a build");
   assert.equal(canSwitchBeforeRemove(status({ installed: { fp32: 626 * MB, int8: 120 * MB } }), "fp32"), null, "a cut-off download is not a build");
+  // A whole Highest build as installed_builds counts it on a real Mac (the ONNX folder only, measured 2026-11-14).
+  const real = status({ precision: "int8", installed: { int8: 331 * MB, fp32: 475_400_990 } });
+  assert.equal(canSwitchBeforeRemove(real, "int8"), "fp32", "a whole build under its download size is still whole");
 });
 
 test("dialog: a spare build that is not whole is not promised; its voices are counted as lost", () => {

@@ -18,7 +18,7 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
   translator was removed with no confirm.
 - **Decision**: featured voices are added from the model status (a library's engine going from not ready to ready),
   and no stored id is dropped; the switch needs a spare build whole by its bytes (`model.status` marks only the
-  configured build ready, so nine tenths of the download size counts as whole) and, when any step fails, the precision
+  configured build ready, so half the download size counts as whole: the status counts only the ONNX folder, and a whole Highest build measured 76% of its 625 MB download) and, when any step fails, the precision
   is set back, the engine restarted and nothing removed; the translator gets the same confirm. Row Download and
   Resume are neutral so a screen keeps one accent (this overrides the spec's "primary" row button).
 - **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/modelRemoval.test.ts`; REQ RE-VOICE-019 to RE-VOICE-021,

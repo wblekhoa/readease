@@ -213,9 +213,12 @@ export function librariesForLanguage(language: Language, voices: readonly Voice[
 
 /** Whether a VieNeu build looks whole on disk. `model.status` carries a
  * ready marker for the configured build only, so the spare is judged by its
- * bytes: at least nine tenths of what its download weighs. A cut-off download
- * stays under that; the readiness check after the switch is the real guard. */
-const WHOLE_SHARE = 0.9;
+ * bytes: at least half of what its download weighs. The status counts the
+ * build's ONNX folder only - a whole Highest build measured 475,400,990 bytes
+ * (2026-11-14), 76% of its 625 MB download - so the share stays low; a
+ * download cut off before its large weights file stays under it, and the
+ * readiness check after the switch is the real guard. */
+const WHOLE_SHARE = 0.5;
 function buildWhole(status: ModelStatus, build: "fp32" | "int8"): boolean {
   return (status.installed[build] ?? 0) >= VIENEU_BYTES[build] * WHOLE_SHARE;
 }
