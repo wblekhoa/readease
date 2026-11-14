@@ -756,6 +756,9 @@ export const TEXT = {
   "voicelib.title": ["Thư viện giọng", "Voice libraries"],
   "voicelib.used": ["{size} trên máy", "{size} on this Mac"],
   "voicelib.meta": ["{count} giọng · {size}", "{count} {count|voice|voices} · {size}"],
+  "voicelib.meta_here": ["{count} giọng · {size} trên máy", "{count} {count|voice|voices} · {size} on this Mac"],
+  "voicelib.meta_fetch": ["{count} giọng · tải {size}", "{count} {count|voice|voices} · {size} to download"],
+  "voicelib.fetch_size": ["tải {size}", "{size} to download"],
   "voicelib.download": ["Tải", "Download"],
   "voicelib.removing": ["Đang xóa…", "Removing…"],
   "voicelib.switch_failed": [

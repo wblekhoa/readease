@@ -38,7 +38,11 @@ relations:
   nothing at all can read.
 - **Voices & models** (home screen button and the gear in the control bar) opens with **Thư viện giọng · 4,0 GB trên
   máy** (English: "4.0 GB on this Mac"): one list, four rows (VieNeu Highest, VieNeu Standard, Kokoro, VoxCPM2), the
-  total on disk in the heading. Under each name one line: voices and size. A row is not downloaded (**Tải**),
+  total on disk in the heading. Under each name one line: voices and size. A library whole on this Mac has a green dot
+  before its name (the dot of the translation row; decorative, the words carry the state) and reads "20 giọng · 626 MB
+  trên máy" ("20 voices · 626 MB on this Mac"); one not on this Mac has a dimmer name, no dot, and reads "20 giọng · tải
+  330 MB" ("20 voices · 330 MB to download"). Partial, downloading, unsupported, no-runtime and removing rows keep
+  their own words and no dot. A row is not downloaded (**Tải**),
   downloading (progress and **Hủy tải** on that row), partial (**Tải tiếp**), ready (**Xóa**; the build not in use
   also **Dùng bản này**; the one in use says "Đang dùng" when the other is on disk), or without a button and with the
   reason when this Mac cannot run it. VoxCPM2 whose weights are whole but whose runtime is still to be downloaded reads as

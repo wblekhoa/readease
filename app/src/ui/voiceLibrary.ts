@@ -205,6 +205,13 @@ export function libraryRows(input: {
   return rows;
 }
 
+/** The library is whole and ready on this Mac: the row carries the green dot
+ * and says "on this Mac". Partial, downloading, unsupported, no runtime and
+ * removing rows keep their own words and carry no mark (RE-VOICE-019). */
+export function rowInstalled(row: LibraryRow): boolean {
+  return row.state === "ready";
+}
+
 /** The sentence under a row's name. `message` is what a removal in flight says
  * ("restarting the voice") instead of the plain "removing". */
 export function rowSubtitle(row: LibraryRow, message?: string | null): string {
@@ -217,8 +224,15 @@ export function rowSubtitle(row: LibraryRow, message?: string | null): string {
     case "partial": return text("model.partial", { size: formatSize(row.installed) ?? "" });
     default: {
       const size = formatSize(row.bytes) ?? "";
-      const meta = row.voices === null ? size : text("voicelib.meta", { count: row.voices, size });
-      if (row.subtitle === "meta_no_runtime") return `${meta} · ${text("model.voxcpm_no_runtime")}`;
+      if (row.subtitle === "meta_no_runtime") {
+        const meta = row.voices === null ? size : text("voicelib.meta", { count: row.voices, size });
+        return `${meta} · ${text("model.voxcpm_no_runtime")}`;
+      }
+      // Whole and ready: it is on this Mac. Not here: what the download weighs.
+      const here = rowInstalled(row);
+      const meta = row.voices === null
+        ? (here ? text("voicelib.used", { size }) : text("voicelib.fetch_size", { size }))
+        : text(here ? "voicelib.meta_here" : "voicelib.meta_fetch", { count: row.voices, size });
       return row.inUse ? `${meta} · ${text("model.in_use")}` : meta;
     }
   }

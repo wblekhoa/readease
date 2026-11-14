@@ -15,6 +15,7 @@ import {
   librariesForLanguage,
   libraryRows,
   removeDialogCopy,
+  rowInstalled,
   rowSubtitle,
   translationInUse,
   translatorRemoveCopy,
@@ -72,13 +73,13 @@ test("row: not downloaded offers Download, with the download size", () => {
   assert.equal(r.bytes, 330 * MB);
   assert.equal(r.download, "download");
   assert.equal(r.remove, false);
-  assert.equal(rowSubtitle(r), "330 MB");
+  assert.equal(rowSubtitle(r), "tải 330 MB");
   const fp = row(rowsOf(status({ installed: {}, ready: false })), "vieneu-fp32");
   assert.equal(fp.bytes, 625 * MB);
   const v = row(rowsOf(status()), "voxcpm");
   assert.equal(v.state, "missing");
   assert.equal(v.voices, 14);
-  assert.equal(rowSubtitle(v), "14 giọng · 3,2 GB");
+  assert.equal(rowSubtitle(v), "14 giọng · tải 3,2 GB");
 });
 
 test("row: the voice count is the live catalogue, Kokoro's six otherwise, VieNeu's left out when unknown", () => {
@@ -88,7 +89,7 @@ test("row: the voice count is the live catalogue, Kokoro's six otherwise, VieNeu
   const none = rowsOf(status({ ready: false, installed: {}, english: { ready: false, installed: 0, download_bytes: 335 * MB } }), []);
   assert.equal(row(none, "vieneu-int8").voices, null);
   assert.equal(row(none, "kokoro").voices, 6);
-  assert.equal(rowSubtitle(row(none, "kokoro")), "6 giọng · 335 MB");
+  assert.equal(rowSubtitle(row(none, "kokoro")), "6 giọng · tải 335 MB");
 });
 
 test("row: downloaded shows the installed size, Remove, and no Download", () => {
@@ -96,14 +97,14 @@ test("row: downloaded shows the installed size, Remove, and no Download", () => 
   assert.equal(r.state, "ready");
   assert.equal(r.bytes, 626 * MB);
   assert.deepEqual([r.download, r.remove, r.use, r.inUse], [null, true, false, false]);
-  assert.equal(rowSubtitle(r), "1 giọng · 626 MB");
+  assert.equal(rowSubtitle(r), "1 giọng · 626 MB trên máy");
 });
 
 test("row: with both builds on disk the configured one says In use and the other can be used", () => {
   const both = status({ installed: { fp32: 626 * MB, int8: 331 * MB } });
   const rows = rowsOf(both, [DUC_TRI]);
   assert.equal(row(rows, "vieneu-fp32").inUse, true);
-  assert.equal(rowSubtitle(row(rows, "vieneu-fp32")), "1 giọng · 626 MB · Đang dùng");
+  assert.equal(rowSubtitle(row(rows, "vieneu-fp32")), "1 giọng · 626 MB trên máy · Đang dùng");
   const spare = row(rows, "vieneu-int8");
   assert.deepEqual([spare.inUse, spare.use, spare.remove, spare.download], [false, true, true, null]);
   // Only one build on disk: nothing to say about which is in use.
@@ -583,10 +584,10 @@ test("row: a pin and nothing on disk offers Download with the size the status gi
   const sized = (bytes: number) => row(rowsOf(status({ voxcpm: { ...VOX_OK, ...PINNED, download_bytes: bytes } })), "voxcpm");
   setLanguage("vi");
   assert.equal(sized(3_343_461_623).download, "download");
-  assert.equal(rowSubtitle(sized(3_343_461_623)), "14 giọng · 3,3 GB");
-  assert.equal(rowSubtitle(sized(3_225_461_623)), "14 giọng · 3,2 GB");
+  assert.equal(rowSubtitle(sized(3_343_461_623)), "14 giọng · tải 3,3 GB");
+  assert.equal(rowSubtitle(sized(3_225_461_623)), "14 giọng · tải 3,2 GB");
   setLanguage("en");
-  assert.equal(rowSubtitle(sized(3_800_000_000)), "14 voices · 3.8 GB");
+  assert.equal(rowSubtitle(sized(3_800_000_000)), "14 voices · 3.8 GB to download");
   setLanguage("vi");
 });
 
@@ -676,5 +677,58 @@ test("a removal the engine did not finish says so, not that nothing was removed"
   // The failed switch still did remove nothing, and says so.
   setLanguage("en");
   assert.match(text("voicelib.switch_failed"), /nothing was removed/);
+  setLanguage("vi");
+});
+
+// RE-VOICE-019: a person sees at a glance which libraries are on this Mac.
+test("row: only a whole, ready library carries the installed mark and says it is on this Mac", () => {
+  const rows = rowsOf(status({ installed: { fp32: 626 * MB } }), [DUC_TRI]);
+  assert.equal(rowInstalled(row(rows, "vieneu-fp32")), true);
+  assert.equal(rowInstalled(row(rows, "kokoro")), true);
+  assert.equal(rowSubtitle(row(rows, "kokoro")), "6 giọng · 335 MB trên máy");
+  // Not on the Mac: no mark, the line offers the download.
+  assert.equal(rowInstalled(row(rows, "vieneu-int8")), false);
+  assert.equal(rowSubtitle(row(rows, "vieneu-int8")), "1 giọng · tải 330 MB");
+  assert.equal(rowInstalled(row(rows, "voxcpm")), false);
+  assert.equal(rowSubtitle(row(rows, "voxcpm")), "14 giọng · tải 3,2 GB");
+  // The count is left out while unknown: the size still says where it is.
+  const none = rowsOf(status({ ready: false, installed: { fp32: 626 * MB } }), []);
+  assert.equal(rowSubtitle(row(none, "vieneu-fp32")), "626 MB trên máy");
+  assert.equal(rowSubtitle(row(none, "vieneu-int8")), "tải 330 MB");
+});
+
+test("row: the installed mark never sits on a special state, and 'trên máy' never on a partial row", () => {
+  const partial = row(rowsOf(status({ english: { ready: false, installed: 328 * MB, download_bytes: 335 * MB } })), "kokoro");
+  assert.equal(partial.state, "partial");
+  assert.equal(rowInstalled(partial), false);
+  assert.equal(rowSubtitle(partial), "Tải chưa xong · 328 MB đã về máy");
+  const left = row(rowsOf(status({ voxcpm: { ...VOX_OK, weights_ready: true, installed: 3_000 * MB, download_bytes: 85_700_000, ...PINNED } })), "voxcpm");
+  assert.equal(rowInstalled(left), false);
+  assert.equal(rowSubtitle(left), "Còn 85,7 MB");
+  const unsupported = row(rowsOf(status({ voxcpm: { ...VOX_OK, supported: false, installed: 3_000 * MB } })), "voxcpm");
+  assert.equal(rowInstalled(unsupported), false);
+  assert.equal(rowSubtitle(unsupported), "Cần Mac chip Apple và 16 GB bộ nhớ");
+  const noRuntime = row(rowsOf(status({ voxcpm: { ...VOX_OK, runtime: false, installed: 3_000 * MB } })), "voxcpm");
+  assert.equal(rowInstalled(noRuntime), false);
+  assert.equal(rowSubtitle(noRuntime), "14 giọng · 3 GB · Chưa có cho máy này");
+  const busy = rowsOf(status(), [DUC_TRI], { job: { target: "vi", build: "fp32" } });
+  assert.equal(rowInstalled(row(busy, "vieneu-fp32")), false);
+  assert.equal(rowSubtitle(row(busy, "vieneu-fp32")), "");
+  const removing = rowsOf(status(), [DUC_TRI], { removing: "vieneu-fp32" });
+  assert.equal(rowInstalled(row(removing, "vieneu-fp32")), false);
+  assert.equal(rowSubtitle(row(removing, "vieneu-fp32")), "Đang xóa…");
+  // The low-memory hint on a missing Standard row keeps its own words.
+  const small = status({ memory_bytes: 8 * 1024 ** 3 });
+  assert.equal(rowSubtitle(row(rowsOf(small, [DUC_TRI]), "vieneu-int8")), "330 MB · Hợp máy 8 GB");
+});
+
+test("row: the installed and to-download lines read in English", () => {
+  setLanguage("en");
+  const rows = rowsOf(status(), [DUC_TRI]);
+  assert.equal(rowSubtitle(row(rows, "vieneu-fp32")), "1 voice · 626 MB on this Mac");
+  assert.equal(rowSubtitle(row(rows, "vieneu-int8")), "1 voice · 330 MB to download");
+  assert.equal(rowSubtitle(row(rows, "kokoro")), "6 voices · 335 MB on this Mac");
+  const none = rowsOf(status({ installed: {} }), []);
+  assert.equal(rowSubtitle(row(none, "vieneu-int8")), "330 MB to download");
   setLanguage("vi");
 });
