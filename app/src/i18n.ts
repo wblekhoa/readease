@@ -744,6 +744,11 @@ export const TEXT = {
   "model.voxcpm_downloading": ["Đang tải giọng VoxCPM2…", "Downloading the VoxCPM2 voices…"],
   "model.remove": ["Xóa", "Remove"],
   "model.resume": ["Tải tiếp", "Resume"],
+  "model.left": ["Còn {size}", "{size} left"],
+  "model.restore_failed": [
+    "Chưa đặt lại được bản VieNeu đang dùng. Hãy chọn lại trong Thư viện giọng.",
+    "Could not switch back to the VieNeu build in use. Choose it again under Voice libraries.",
+  ],
   "model.partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
   // RE-VOICE-019: one list of the libraries on this Mac, and the confirm before any Remove (RE-VOICE-020).
   "voicelib.title": ["Thư viện giọng", "Voice libraries"],

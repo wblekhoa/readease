@@ -78,3 +78,27 @@ export async function removeModel(
     return { kind: "failed", error };
   }
 }
+
+/** How a VieNeu build download that switched the engine to another build
+ * ended. Starting one sets the precision to the build being fetched and
+ * restarts the engine, so a download that does not finish would leave the Mac
+ * configured for a build that is not here (RE-VOICE-021). */
+export type DownloadEnd = "done" | "cancelled" | "failed";
+
+export type DownloadSettled =
+  /** Nothing to put back: the download finished, or no switch was made. */
+  | { kind: "kept" }
+  | { kind: "restored" }
+  /** Setting the precision back or the restart failed: the person is told. */
+  | { kind: "restore_failed" };
+
+/** Put the precision in use before the download back when it was cancelled or
+ * failed. `previous` is null when the download did not switch builds. */
+export async function endBuildDownload(
+  end: DownloadEnd,
+  previous: string | null,
+  calls: Pick<RemovalCalls, "setPrecision" | "restart">,
+): Promise<DownloadSettled> {
+  if (end === "done" || !previous) return { kind: "kept" };
+  return (await rollBack(previous, calls as RemovalCalls)) ? { kind: "restored" } : { kind: "restore_failed" };
+}

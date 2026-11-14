@@ -183,8 +183,9 @@ test("VoxCPM2 row 4b: the states a pin and a runtime make", () => {
 });
 
 test("VoxCPM2 row 4c: a Mac that cannot run it never offers the runtime", () => {
+  // The engine reports `runtime_download` only for a Mac that can run the runtime, so it is false here.
   assert.deepEqual(
-    voxcpmRow(BOX({ ...PIN, supported: false, runtime: false, runtime_current: false, weights_ready: true, installed: GB3 })),
+    voxcpmRow(BOX({ supported: false, runtime: false, runtime_download: false, runtime_current: false, weights_ready: true, installed: GB3 })),
     { state: "unsupported", download: false, remove: true },
   );
 });

@@ -492,6 +492,15 @@ test("featured voices: a cancelled Standard download then a switch back is not V
   );
 });
 
+test("featured voices: a build cut off partway is not VieNeu being here, so the next download brings the pair", () => {
+  // The only build was removed, then a download was cancelled partway (under half of it on disk).
+  const cut: ModelStatus = { ...HIGHEST_READY, ready: false, installed: { fp32: 200 * MB } };
+  assert.deepEqual(
+    featuredAfterArrival({ shortlist: QUICK, before: cut, after: HIGHEST_READY, chosen: true, lastVieneu: HIGHEST_READY }),
+    [...QUICK, DUC_TRI.id, NGOC_LINH.id],
+  );
+});
+
 test("featured voices: VieNeu removed from the disk and downloaded again does bring its pair", () => {
   const gone: ModelStatus = { ...HIGHEST_READY, ready: false, installed: {} };
   assert.deepEqual(
@@ -547,13 +556,27 @@ test("the mock lists the 14 VoxCPM2 voices with their names, the featured pair i
 const PINNED = { runtime_download: true, runtime_current: false, runtime: false };
 
 test("row: weights whole and the runtime still to fetch is a Resume row that is not ready", () => {
-  const st = status({ voxcpm: { ...VOX_OK, ...PINNED, weights_ready: true, installed: VOX_BYTES, download_bytes: 118 * MB } });
+  const st = status({ voxcpm: { ...VOX_OK, ...PINNED, weights_ready: true, installed: VOX_BYTES, download_bytes: 85_700_000 } });
   const r = row(rowsOf(st), "voxcpm");
   assert.equal(r.state, "partial");
   assert.equal(r.download, "resume");
   assert.equal(r.remove, true);
+  // The weights are whole: the line is what is still to fetch, never "unfinished, 3,2 GB here".
   setLanguage("vi");
-  assert.equal(rowSubtitle(r), "Tải chưa xong · 3,2 GB đã về máy");
+  assert.equal(rowSubtitle(r), "Còn 85,7 MB");
+  setLanguage("en");
+  assert.equal(rowSubtitle(r), "85.7 MB left");
+  setLanguage("vi");
+});
+
+test("row: partial weights keep the unfinished-download line, whatever the runtime", () => {
+  const r = row(rowsOf(status({ voxcpm: { ...VOX_OK, ...PINNED, installed: 1_400_000_000, download_bytes: 1_900_000_000 } })), "voxcpm");
+  assert.equal(r.state, "partial");
+  setLanguage("vi");
+  assert.equal(rowSubtitle(r), "Tải chưa xong · 1,4 GB đã về máy");
+  setLanguage("en");
+  assert.equal(rowSubtitle(r), "Download unfinished · 1.4 GB on this Mac");
+  setLanguage("vi");
 });
 
 test("row: a pin and nothing on disk offers Download with the size the status gives", () => {
@@ -589,6 +612,24 @@ test("no string states the VoxCPM2 download size: the row and its progress read 
   setLanguage("en");
   assert.equal(runtime(engineSaid), "Downloading the VoxCPM2 voices…");
   setLanguage("vi");
+});
+
+test("the mock says the engine's size-free sentence, counts the runtime in what a pinned download installs, and no source line states a VoxCPM2 size", () => {
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+  const mock = read("../src/dev/mockTauri.ts");
+  assert.match(mock, /"Đang tải giọng VoxCPM2…"/);
+  setLanguage("en");
+  assert.equal(runtime("Đang tải giọng VoxCPM2…"), "Downloading the VoxCPM2 voices…");
+  setLanguage("vi");
+  // After a pinned download the installed total holds the runtime too.
+  assert.match(mock, /installed: VOXCPM_ON_DISK_BYTES \+ withRuntime/);
+  assert.match(mock, /MODEL\.voxcpm\.runtime_download \? VOXCPM_RUNTIME_BYTES : 0/);
+  for (const file of ["../src/dev/mockTauri.ts", "../src/i18n.ts", "../src/ui/voiceLibrary.ts"]) {
+    for (const line of read(file).split("\n")) {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+      assert.doesNotMatch(line, /VoxCPM2[^\n]*\d\s?(GB|MB)/, `${file}: ${line.trim()}`);
+    }
+  }
 });
 
 test("progress events: thousands of unpack events change the job once per percent, not once per event", () => {

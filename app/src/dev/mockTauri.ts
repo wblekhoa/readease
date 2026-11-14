@@ -1682,7 +1682,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
       ? (MODEL.voxcpm.weights_ready ? 4 : 2) : 0;
     const said = voxcpm
       ? [...Array(runtimeLines).fill("Đang chuẩn bị giọng đọc…"),
-         ...Array(4 - runtimeLines).fill("Đang tải giọng VoxCPM2 (khoảng 3,2 GB)…"),
+         ...Array(4 - runtimeLines).fill("Đang tải giọng VoxCPM2…"),
          "Giọng VoxCPM2 đã sẵn sàng."]
       : translator
       ? ["Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…",
@@ -1701,8 +1701,10 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     if (!DOWNLOAD_HOLD) downloadTimers.push(setTimeout(() => {
       downloadTimers = [];
       if (voxcpm) {
+        // A pinned runtime is on disk too, and the status counts it (`installed`).
+        const withRuntime = MODEL.voxcpm.runtime_download ? VOXCPM_RUNTIME_BYTES : 0;
         MODEL.voxcpm = {
-          ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES,
+          ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES + withRuntime,
           runtime: true, runtime_current: true, download_bytes: 0,
         };
       } else if (translator) {

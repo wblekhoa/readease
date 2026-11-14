@@ -12,6 +12,18 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-14 · A cancelled VieNeu download puts the earlier build back
+- **Context**: starting a download of the other VieNeu build sets the precision to it and restarts the engine. Cancelled
+  or failed, the Mac stayed configured for a build that was not here: VieNeu could not read after a relaunch until the
+  person switched back. The VoxCPM2 row with whole weights said "Tải chưa xong · 3,2 GB đã về máy" while 85.7 MB was
+  all that was left.
+- **Decision (AI default, not owner-confirmed)**: the download remembers the precision in use when it switched builds;
+  cancel or failure sets it back and restarts the engine (one function taking its engine calls as parameters, so each
+  outcome has a test), success does nothing more, and a failed restore says so. The VoxCPM2 row with whole weights reads
+  "Còn {size}" from `download_bytes`. Only a whole VieNeu build counts as "VieNeu was here" for the quick picker.
+- **Evidence**: `app/tests/modelRemoval.test.ts`, `app/tests/voiceLibrary.test.ts`; REQ RE-VOICE-019, RE-VOICE-021.
+- **Reversal**: a new entry here.
+
 ## 2026-11-14 · The VoxCPM2 row follows the runtime download
 - **Context**: the engine now reports `runtime_download`, `runtime_current` and a `download_bytes` that adds the runtime
   archive. The row used to read whole weights as ready and offered Download only on a Mac that already had the runtime.

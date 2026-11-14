@@ -39,7 +39,7 @@ const KOKORO_VOICES = 6;
 export type RowState = "missing" | "downloading" | "partial" | "ready" | "unsupported" | "no_runtime" | "removing";
 /** Which sentence goes under the name. `progress` is drawn by the row itself. */
 export type RowSubtitle =
-  | "meta" | "meta_no_runtime" | "partial" | "unsupported" | "low_memory" | "removing" | "progress";
+  | "meta" | "meta_no_runtime" | "partial" | "to_fetch" | "unsupported" | "low_memory" | "removing" | "progress";
 
 export type LibraryRow = {
   id: LibraryId;
@@ -51,6 +51,8 @@ export type LibraryRow = {
   /** The voices it brings; null when nobody knows yet (VieNeu before its download). */
   voices: number | null;
   subtitle: RowSubtitle;
+  /** What is still to download, when the row says that instead of what is here ("to_fetch"). */
+  remaining: number | null;
   /** The configured VieNeu build while the other is on disk too. */
   inUse: boolean;
   download: "download" | "resume" | null;
@@ -95,14 +97,6 @@ export function jobAfterProgress<J extends { target: string | null; build?: stri
     return current;
   }
   return { target: current?.target ?? null, build: current?.build, progress: event.progress, message: event.message } as J;
-}
-
-/** What a job's progress line says. The engine words the VoxCPM2 weights
- * phase with a size ("khoảng 3,2 GB") that is true only for a first
- * download; the row shows the sizes the status gives, so that parenthesis is
- * dropped from the sentence. Other messages pass through. */
-export function progressMessage(message: string): string {
-  return message.includes("VoxCPM2") ? message.replace(/ \(khoảng [\d.,]+ [GM]B\)/, "") : message;
 }
 
 const buildOf = (id: LibraryId): "fp32" | "int8" => (id === "vieneu-fp32" ? "fp32" : "int8");
@@ -151,7 +145,7 @@ export function libraryRows(input: {
   const disabled = libraryLocked({ busy, job, removing });
   const rows: LibraryRow[] = [];
   for (const id of LIBRARY_IDS) {
-    const base = { id, cancel: false, use: false, inUse: false, disabled };
+    const base = { id, remaining: null, cancel: false, use: false, inUse: false, disabled };
     let row: LibraryRow;
     if (id === "kokoro") {
       const english = status.english;
@@ -175,11 +169,13 @@ export function libraryRows(input: {
         ...base, state: found.state, installed: voxcpm.installed,
         bytes: here ? voxcpm.installed : voxcpm.download_bytes,
         voices: countOf(voices, "voxcpm") || voxcpm.voices || null,
-        subtitle: found.state === "partial" ? "partial"
+        // Whole weights with the runtime still to fetch: the line is what is left to download.
+        subtitle: found.state === "partial" ? (voxcpm.weights_ready && voxcpm.download_bytes > 0 ? "to_fetch" : "partial")
           : found.state === "unsupported" ? "unsupported"
           : found.state === "no_runtime" ? "meta_no_runtime" : "meta",
         download: !found.download ? null : found.state === "partial" ? "resume" : "download",
         remove: found.remove,
+        remaining: found.state === "partial" && voxcpm.weights_ready && voxcpm.download_bytes > 0 ? voxcpm.download_bytes : null,
       };
     } else {
       const build = buildOf(id);
@@ -217,6 +213,7 @@ export function rowSubtitle(row: LibraryRow, message?: string | null): string {
     case "removing": return message || text("voicelib.removing");
     case "unsupported": return text("model.voxcpm_unsupported");
     case "low_memory": return `${formatSize(row.bytes) ?? ""} · ${text("model.low_memory_hint")}`;
+    case "to_fetch": return text("model.left", { size: formatSize(row.remaining) ?? "" });
     case "partial": return text("model.partial", { size: formatSize(row.installed) ?? "" });
     default: {
       const size = formatSize(row.bytes) ?? "";
@@ -289,7 +286,7 @@ export function vieneuReady(status: ModelStatus): boolean {
  * finish: starting a Standard download sets the precision to it and restarts,
  * so VieNeu reads "not ready" until the person switches back or the download
  * ends. `lastVieneu` is the last status in which a VieNeu build was ready;
- * while some VieNeu build is still on disk, VieNeu counts as having been
+ * while some VieNeu build is still whole on disk, VieNeu counts as having been
  * there. Ids of a library that is not here stay stored and hidden; nothing is
  * ever dropped. Null when the list would not change, or when it was never
  * chosen: the starting seed already holds every listed engine's pair then. */
@@ -305,8 +302,9 @@ export function featuredAfterArrival(input: {
   const { shortlist, before, after, chosen, lastVieneu = null } = input;
   if (!chosen || !before || !after) return null;
   const readyBefore = new Set(LIBRARY_IDS.filter((id) => libraryReady(before, id)).map(libraryEngine));
-  // VieNeu was here and its files still are: it unsettled, it did not arrive.
-  if (lastVieneu && vieneuReady(lastVieneu) && Object.values(before.installed).some(onDisk)) readyBefore.add("vieneu");
+  // VieNeu was here and a whole build still is: it unsettled, it did not arrive.
+  // A build cut off partway is not "here" (a cancelled download after the only build was removed).
+  if (lastVieneu && vieneuReady(lastVieneu) && (["fp32", "int8"] as const).some((build) => buildWhole(before, build))) readyBefore.add("vieneu");
   const arrived = [...new Set(librariesJustReady(before, after).map(libraryEngine))]
     .filter((engine) => !readyBefore.has(engine));
   const next = arrived.reduce((ids, engine) => addFeatured(ids, engine), [...shortlist]);

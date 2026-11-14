@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
+import { endBuildDownload, removeModel, type RemovalCalls } from "../src/ui/modelRemoval.ts";
 import type { ModelStatus } from "../src/ui/readingSources.ts";
 
 const MB = 1_000_000;
@@ -110,4 +110,50 @@ test("removal: a remove that throws after a good switch reports the error and ke
   assert.equal(outcome.kind, "failed");
   // Both builds are still whole: the engine stays on the one that came up ready.
   assert.deepEqual(log, ["set_precision:int8", "message:restarting", "restart", "status", "remove:fp32"]);
+});
+
+// A VieNeu build download that starts on the other build sets the precision to it and restarts the
+// engine; a download that does not finish must leave the Mac reading with what it read before.
+function restoring(options: { failSetting?: boolean; failRestart?: boolean } = {}) {
+  const log: string[] = [];
+  return {
+    log,
+    calls: {
+      setPrecision: async (precision: string) => {
+        log.push(`set_precision:${precision}`);
+        if (options.failSetting) throw new Error("set failed");
+      },
+      restart: async () => {
+        log.push("restart");
+        if (options.failRestart) throw new Error("restart failed");
+      },
+    },
+  };
+}
+
+for (const end of ["cancelled", "failed"] as const) {
+  test(`build download: when it is ${end}, the precision in use before is set back and the engine restarted`, async () => {
+    const { calls, log } = restoring();
+    assert.deepEqual(await endBuildDownload(end, "fp32", calls), { kind: "restored" });
+    assert.deepEqual(log, ["set_precision:fp32", "restart"]);
+  });
+}
+
+test("build download: a finished download changes nothing and asks nothing of the engine", async () => {
+  const { calls, log } = restoring();
+  assert.deepEqual(await endBuildDownload("done", "fp32", calls), { kind: "kept" });
+  assert.deepEqual(log, []);
+});
+
+test("build download: with no earlier precision (none was switched) nothing is restored", async () => {
+  const { calls, log } = restoring();
+  assert.deepEqual(await endBuildDownload("cancelled", null, calls), { kind: "kept" });
+  assert.deepEqual(log, []);
+});
+
+test("build download: a restore that fails is told apart, whether setting or restarting failed", async () => {
+  for (const options of [{ failSetting: true }, { failRestart: true }]) {
+    const { calls } = restoring(options);
+    assert.deepEqual(await endBuildDownload("cancelled", "fp32", calls), { kind: "restore_failed" });
+  }
 });

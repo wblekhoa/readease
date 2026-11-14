@@ -9,12 +9,12 @@
  * reply (a download outlives any sane request timeout), so this listens
  * once for the whole app.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { engineMessage, text } from "../i18n";
 import type { Language, LibraryId, ModelStatus } from "./readingSources";
-import { removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
+import { endBuildDownload, removeModel, type RemovalCalls, type RemovalOutcome } from "./modelRemoval";
 import { jobAfterProgress, type RemovalId } from "./voiceLibrary";
 
 export type ModelJob = {
@@ -74,6 +74,9 @@ export function useModels(): Models {
   const [job, setJob] = useState<ModelJob | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Models["removing"]>(null);
+  /** The VieNeu precision in use when a download switched the engine to another
+   * build; put back if that download does not finish. Null: nothing to put back. */
+  const switchedFrom = useRef<string | null>(null);
 
   const refresh = useCallback(() => {
     invoke<{ result: ModelStatus }>("engine_request", { method: "model.status", params: {} })
@@ -96,15 +99,28 @@ export function useModels(): Models {
     const finished = listen<{ ok: boolean; error?: string; result?: { cancelled?: boolean } }>(
       "engine:orphan_reply",
       (event) => {
-        setJob(null);
-        setNote(
-          event.payload.result?.cancelled
-            ? text("model.cancelled")
-            : event.payload.ok
-              ? null
-              : event.payload.error ? engineMessage(event.payload.error) : null,
-        );
-        refresh();
+        const cancelled = Boolean(event.payload.result?.cancelled);
+        const note = cancelled
+          ? text("model.cancelled")
+          : event.payload.ok
+            ? null
+            : event.payload.error ? engineMessage(event.payload.error) : null;
+        const previous = switchedFrom.current;
+        switchedFrom.current = null;
+        if (!previous || (event.payload.ok && !cancelled)) {
+          setJob(null);
+          setNote(note);
+          refresh();
+          return;
+        }
+        // A build download that did not finish: the engine goes back to the build
+        // that was in use. The job stays until it has, so nothing starts under it.
+        setJob((current) => current && { ...current, progress: null, message: text("model.restarting") });
+        void endBuildDownload(cancelled ? "cancelled" : "failed", previous, engineCalls()).then((settled) => {
+          setJob(null);
+          setNote(settled.kind === "restore_failed" ? text("model.restore_failed") : note);
+          refresh();
+        });
       },
     );
     return () => {
@@ -121,6 +137,7 @@ export function useModels(): Models {
       // engine process; the download then runs INSIDE the new process, so
       // the bytes land where it will look for them.
       if (precision !== status?.precision) {
+        switchedFrom.current = status?.precision ?? null;
         await invoke("engine_request", {
           method: "model.set_precision",
           params: { precision },
@@ -131,7 +148,11 @@ export function useModels(): Models {
       }
       await invoke("prepare_model");
     } catch (error) {
-      setNote(engineMessage(error));
+      // The switch or the download call itself failed: no orphan reply will come.
+      const previous = switchedFrom.current;
+      switchedFrom.current = null;
+      const settled = await endBuildDownload("failed", previous, engineCalls());
+      setNote(settled.kind === "restore_failed" ? text("model.restore_failed") : engineMessage(error));
       setJob(null);
     }
   }, [status?.precision]);
