@@ -330,6 +330,8 @@ type ShelfRow = {
   language_set?: boolean;
   language_detected?: string;
   damaged?: boolean;
+  /** The voice that last read it (RE-VOICE-016). */
+  voice_id?: string | null;
 };
 const LIBRARY: ShelfRow[] = [
   {
@@ -465,6 +467,7 @@ const FAIL_SAID = new URLSearchParams(window.location.search).get("said")
  */
 const VOICE_FAIL = new URLSearchParams(window.location.search).get("voicefail");
 const KEY_FAIL = new URLSearchParams(window.location.search).get("keyfail");
+const REMOVE_SLOW = new URLSearchParams(window.location.search).get("remove") === "slow";
 const DOWNLOAD_HOLD = new URLSearchParams(window.location.search).get("download") === "hold";
 let mockExportId = 100;
 let activeMockExport: number | null = null;
@@ -837,7 +840,12 @@ const SETTINGS: Record<string, string | number | null> = {
    the provider that bills COUNTED credits, so its figure is a ceiling
    ("tối đa") with a unit count under it (27/09: never on a screen). */
 const PAID_VOICE = new URLSearchParams(window.location.search).get("voice");
-const EPHEMERAL = PAID_VOICE === "paid" || PAID_VOICE === "elevenlabs" || TRANSLATION_TARGET !== null;
+/* The voice-library cells (`?voice=voxcpm`, `?favorites=voxcpm`, `?bookvoice=1`,
+   `?vieneu=`, `?voxcpm=`, `?remove=slow`) show one state of the page: kept,
+   they would follow every later cell. */
+const PAGE_ONLY = ["voxcpm", "vieneu", "remove", "bookvoice", "favorites"]
+  .some((name) => new URLSearchParams(window.location.search).has(name)) || PAID_VOICE === "voxcpm";
+const EPHEMERAL = PAID_VOICE === "paid" || PAID_VOICE === "elevenlabs" || TRANSLATION_TARGET !== null || PAGE_ONLY;
 // `?translation_sources=paste` (or `scan,paste`) picks where it applies; left
 // out, the setting reads back Scan-only, like one saved before RE-PLAY-029.
 const TRANSLATION_SOURCES = new URLSearchParams(location.search).get("translation_sources");
@@ -890,6 +898,17 @@ const MODEL: {
   if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: 3_225_463_910 };
   if (voxcpm === "unsupported") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false };
   if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false };
+  // A download that stopped half way: bytes on disk, weights not whole.
+  if (voxcpm === "partial") MODEL.voxcpm = { ...MODEL.voxcpm, installed: 1_400_000_000 };
+  // Whole on disk, but this Mac can no longer run it: Remove is the only row action.
+  if (voxcpm === "unsupported_ondisk") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false, installed: 3_225_463_910 };
+}
+{
+  // `?vieneu=both`: both VieNeu builds on disk, so either can be removed after
+  // the other takes over. `?vieneu=int8`: only the smaller build, the one in use.
+  const vieneu = new URLSearchParams(window.location.search).get("vieneu");
+  if (vieneu === "both") MODEL.installed = { fp32: 626_000_000, int8: 330_000_000 };
+  if (vieneu === "int8") { MODEL.precision = "int8"; MODEL.installed = { int8: 330_000_000 }; }
 }
 if (new URLSearchParams(window.location.search).get("translator") === "ready") {
   MODEL.translator = { ready: true, installed: 1_133_080_448, download_bytes: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
@@ -921,6 +940,12 @@ if (PAID_VOICE === "paid") {
   SETTINGS.openai_api_key = "set";
   SETTINGS.voice = "openai:gpt-4o-mini-tts:marin";
 }
+/* `?voice=voxcpm`: a VoxCPM2 voice in use (pair it with `?voxcpm=1`, or the
+   voice is not in the catalogue). `?favorites=voxcpm` stars the other one. */
+if (PAID_VOICE === "voxcpm") SETTINGS.voice = "voxcpm:bao-lam";
+if (new URLSearchParams(window.location.search).get("favorites") === "voxcpm") {
+  SETTINGS.voice_favorites = JSON.stringify(["voxcpm:thu-ha"]);
+}
 if (PAID_VOICE === "elevenlabs") {
   SETTINGS.elevenlabs_api_key = "set";
   // The voice is built with the model the reader chose; without the choice
@@ -932,6 +957,15 @@ if (PAID_VOICE === "elevenlabs") {
 if (new URLSearchParams(window.location.search).get("vietnamese") === "missing") {
   MODEL.ready = false;
   MODEL.installed = {};
+}
+
+/* `?bookvoice=1`: two books were last read by a VoxCPM2 voice, which is what
+   the remove dialog counts as "in use". */
+if (new URLSearchParams(window.location.search).get("bookvoice") === "1") {
+  for (const id of ["book-two", "book-three"]) {
+    const book = LIBRARY.find((row) => row.id === id);
+    if (book) book.voice_id = "voxcpm:thu-ha";
+  }
 }
 
 /** Books Apple Books holds notes for - the source of the "Chuyển ghi chú"
@@ -1162,7 +1196,14 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
         if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
         return { removed: was };
       }
-      delete MODEL.installed[String(params.precision ?? "")];
+      const build = String(params.precision ?? "");
+      delete MODEL.installed[build];
+      // The build the engine is configured for was whole and is gone: nothing
+      // reads Vietnamese until another one is chosen, and the voices go.
+      if (MODEL.precision === build) {
+        MODEL.ready = false;
+        setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
+      }
       return {};
     }
     case "library.remove": {
@@ -1744,6 +1785,9 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(null);
   }
   if (command === "engine_request") {
+    // `?remove=slow`: a removal that takes three seconds, so the row's
+    // "removing" state can be looked at.
+    if (args.method === "model.remove_build" && REMOVE_SLOW) await new Promise((done) => setTimeout(done, 3000));
     const answered = engineRequest(
       args.method as string,
       (args.params as Record<string, unknown>) ?? {},
