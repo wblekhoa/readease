@@ -31,6 +31,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
@@ -43,8 +44,10 @@ from vieneu_reader.speech.voxcpm.model import (
 
 #: What `voxcpm-server --version` prints and the ready line reports. The frozen
 #: server carries its own copy (native/voxcpm-server/voxcpm_server.py); a test
-#: keeps the two equal. Bump with every runtime that is published.
-RUNTIME_VERSION = "1"
+#: keeps the two equal. Bump with every runtime that is published. The first
+#: one is "2": "1" keyed the audio of a hand-installed runtime (`+rt-1`) for a
+#: while, and a published "1" would replay it.
+RUNTIME_VERSION = "2"
 URL = ""
 SHA256 = ""
 #: The archive's size, for the progress bar and the disk check.
@@ -85,6 +88,19 @@ _VERSION_POLL_SECONDS = 0.1
 #: The tar `data` filter was fixed for link and path escapes in 3.13.4 [from
 #: training - may be stale]; an older Python must not unpack a download.
 PYTHON_FLOOR = (3, 13, 4)
+
+
+def _below_floor() -> bool:
+    """Whether this Python is older than the floor; says why on stderr (the
+    user sees one fixed sentence, the cause goes to the log)."""
+
+    version = tuple(sys.version_info[:3])
+    if version >= PYTHON_FLOOR:
+        return False
+    wanted = ".".join(map(str, PYTHON_FLOOR))
+    print(f"VoxCPM2 runtime: Python {'.'.join(map(str, version))} is older than {wanted}, "
+          "whose tar data filter the unpack needs", file=sys.stderr)
+    return True
 
 
 def has_pin() -> bool:
@@ -200,7 +216,7 @@ def install(
 
     if not has_pin():
         raise VoxcpmModelError(FAILED_MESSAGE)
-    if tuple(sys.version_info[:3]) < PYTHON_FLOOR:
+    if _below_floor():
         raise VoxcpmModelError(NO_RUNTIME_MESSAGE)  # before any byte is fetched
     root = _root(models_path)
     if root.is_symlink():
@@ -237,12 +253,17 @@ def install(
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _folded(name: str) -> str:
+    return unicodedata.normalize("NFD", name).casefold()
+
+
 def _checked(member: tarfile.TarInfo, links: set[str]) -> None:
     """Our own refusals, before the `data` filter's: that filter strips a
     leading slash instead of refusing it, and cannot know our one top folder.
     `links` holds the symlinks met so far: nothing may be written below one,
     since a link checked by its name alone can be made to point anywhere by
-    a path that runs through an earlier link."""
+    a path that runs through an earlier link. Names are compared as APFS
+    does, ignoring case and Unicode form, so `S -> .` then `s/t` is caught."""
 
     name = member.name
     path = PurePosixPath(name)
@@ -251,7 +272,7 @@ def _checked(member: tarfile.TarInfo, links: set[str]) -> None:
     if path.parts[0] != _TOP:
         raise _Unsafe(f"{name!r} is outside {_TOP}/")
     for depth in range(1, len(path.parts)):
-        if "/".join(path.parts[:depth]) in links:
+        if _folded("/".join(path.parts[:depth])) in links:
             raise _Unsafe(f"{name!r} passes through a link")
     if member.isreg() or member.isdir():
         return
@@ -262,7 +283,7 @@ def _checked(member: tarfile.TarInfo, links: set[str]) -> None:
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
         if resolved != _TOP and not resolved.startswith(_TOP + "/"):
             raise _Unsafe(f"{name!r} links outside the folder")
-        links.add("/".join(path.parts))
+        links.add(_folded("/".join(path.parts)))
         return
     raise _Unsafe(f"{name!r} is a hard link or a special file")
 
@@ -303,7 +324,22 @@ def check_unpack(archive: Path, destination: Path) -> None:
     build script's `verify` step. Raises `_Unsafe` (or a `tarfile` error) on
     anything the install would refuse."""
 
+    if _below_floor():
+        raise _Unsafe("this Python is older than the tar data filter's fixes")
     _unpack(archive, destination, lambda fraction: None, UNPACKED_BYTES + UNPACK_MARGIN if UNPACKED_BYTES else _CHECK_LIMIT)
+
+
+def _kill_group(process: subprocess.Popen) -> None:
+    """Kill the runtime's whole group, whether or not it has exited: a child
+    it left behind may hold its output. No group left is no error."""
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        if process.poll() is None:
+            process.kill()
 
 
 def _check_version(executable: Path, cancel_point: Callable[[], None] = lambda: None) -> None:
@@ -339,14 +375,15 @@ def _check_version(executable: Path, cancel_point: Callable[[], None] = lambda: 
                 output, _ = process.communicate(timeout=min(_VERSION_POLL_SECONDS, left))
                 break
             except subprocess.TimeoutExpired:
-                continue
+                if process.poll() is not None:
+                    # It exited but a child still holds its output open: stop
+                    # the group, then read what was printed.
+                    _kill_group(process)
+                    output, _ = process.communicate()
+                    break
     finally:
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except OSError:
-                process.kill()
-            process.wait()
+        _kill_group(process)
+        process.wait()
         if process.stdout is not None:
             process.stdout.close()
     if process.returncode != 0 or output.strip() != RUNTIME_VERSION:

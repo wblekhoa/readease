@@ -34,7 +34,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 #: RUNTIME_VERSION) and refuses any other; a test keeps the two equal, since
 #: this frozen file cannot import the engine. Change it with every runtime
 #: build that is published.
-VERSION = "1"
+VERSION = "2"
 
 
 def main() -> int:

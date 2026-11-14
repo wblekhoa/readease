@@ -46,7 +46,8 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
   with its own checks, runs `--version`, swaps it in and writes `ready.json` last. A hand-installed runtime has no marker
   and counts as absent once a pin exists. The ready line reports the version and the engine refuses another; the
   cache identity ends `+rt-{version}` with a pin and `+rt-none` without one, so a hand-installed runtime's audio is never
-  replayed as the pinned runtime's. The runtime server sends replies on a private copy of fd 1 and joins every
+  replayed as the pinned runtime's; the first published runtime is version "2" because "1" keyed audio made by a
+  hand-installed runtime during development. The runtime server sends replies on a private copy of fd 1 and joins every
   segment of a sentence. **Nothing is published or pinned yet**: the pin ships empty, so nothing is fetched and the
   hand-installed runtime keeps working until the owner signs, uploads and pins a build.
 - **Evidence**: `tests/speech/test_voxcpm_runtime.py`, `tests/native/test_voxcpm_server.py`; REQ RE-VOICE-023.

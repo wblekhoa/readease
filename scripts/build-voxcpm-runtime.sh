@@ -69,7 +69,7 @@ package() {
   archive="$(archive_path)"
   rm -f "$archive"
   COPYFILE_DISABLE=1 tar "${TAR_PACKAGE_FLAGS[@]}" -C "$work" -cJf "$archive" voxcpm-server
-  echo "archive:        $archive"
+  echo "archive:        ${archive#"$project_root"/}"
   echo "SHA256:         $(shasum -a 256 "$archive" | cut -d' ' -f1)"
   echo "BYTES:          $(stat -f %z "$archive")"
   echo "UNPACKED_BYTES: $(unpacked_bytes "$folder")"
@@ -106,7 +106,7 @@ check_names() {
 # tar `data` filter), not with `tar -x`, which does none of them.
 check_unpack() {
   local python="${READEASE_PYTHON:-$project_root/.venv/bin/python}"
-  "$python" -I -c '
+  "$python" -I -B -c '
 import sys
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path

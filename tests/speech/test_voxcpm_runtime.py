@@ -16,6 +16,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -238,6 +239,12 @@ class PinTests(RuntimeTestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.VERSION, runtime.RUNTIME_VERSION)
+
+
+    def test_S1_the_first_published_runtime_is_version_two(self):
+        # Version "1" keyed hand-installed audio (`+rt-1`) between two commits;
+        # a published "1" would replay it.
+        self.assertEqual(runtime.RUNTIME_VERSION, "2")
 
 
 class ReadyTests(RuntimeTestCase):
@@ -481,6 +488,7 @@ class InstallTests(RuntimeTestCase):
         self.pin(archive)
         fetch = mock.Mock()
         with mock.patch.object(runtime.sys, "version_info", (3, 13, 3, "final", 0)), \
+                mock.patch.object(runtime.sys, "stderr", io.StringIO()), \
                 self.assertRaises(voxcpm_model.VoxcpmModelError) as raised:
             runtime.install(self.models, lambda fraction: None, fetch=fetch)
         self.assertEqual(str(raised.exception), voxcpm_model.NO_RUNTIME_MESSAGE)
@@ -534,6 +542,94 @@ class InstallTests(RuntimeTestCase):
         pid = int(pids.read_text())
         with self.assertRaises(ProcessLookupError):  # reaped, not left sleeping
             os.kill(pid, 0)
+
+    # ---- review of the runtime download (S2, N1, N5) -----------------------
+
+    def test_S2_a_link_met_earlier_is_found_whatever_the_case_of_the_path(self):
+        # APFS ignores case: `S -> .` then `s/t -> ..` writes through the link.
+        links: set[str] = set()
+        runtime._checked(tarfile.TarInfo(TOP), links)
+        first = tarfile.TarInfo(f"{TOP}/S")
+        first.type, first.linkname = tarfile.SYMTYPE, "."
+        runtime._checked(first, links)
+        second = tarfile.TarInfo(f"{TOP}/s/t")
+        second.type, second.linkname = tarfile.SYMTYPE, ".."
+        with self.assertRaises(runtime._Unsafe):
+            runtime._checked(second, links)
+
+    def test_S2_a_link_met_earlier_is_found_whatever_the_unicode_form_of_the_path(self):
+        links: set[str] = set()
+        first = tarfile.TarInfo(unicodedata.normalize("NFC", f"{TOP}/caf\u00e9"))
+        first.type, first.linkname = tarfile.SYMTYPE, "."
+        runtime._checked(first, links)
+        below = tarfile.TarInfo(unicodedata.normalize("NFD", f"{TOP}/caf\u00e9/file"))
+        below.type = tarfile.REGTYPE
+        with self.assertRaises(runtime._Unsafe):
+            runtime._checked(below, links)
+
+    def test_S2_an_install_refuses_the_mixed_case_path_through_a_link(self):
+        self.assert_refused([directory(TOP), link(f"{TOP}/S", "."), link(f"{TOP}/s/t", "..")])
+
+    def test_S2_a_relative_link_and_a_versions_current_layout_still_install(self):
+        archive = self.make(runtime_entries() + [
+            directory(f"{TOP}/Versions"),
+            directory(f"{TOP}/Versions/A"),
+            regular(f"{TOP}/Versions/A/lib", b"L" * 100),
+            link(f"{TOP}/Versions/Current", "A"),
+            link(f"{TOP}/lib", "Versions/Current/lib"),
+        ])
+        self.install(archive)
+        self.assertTrue((self.root / TOP / "Versions" / "Current").is_symlink())
+        self.assertTrue((self.root / TOP / "lib").is_symlink())
+        self.assertEqual((self.root / TOP / "lib").read_bytes(), b"L" * 100)
+
+    def test_N1_a_runtime_that_leaves_a_child_holding_its_output_is_judged_within_seconds(self):
+        pids = self.work / "child"
+        script = f"#!/bin/sh\nsleep 30 &\necho $! > {pids}\necho 1\nexit 0\n".encode()
+        archive = self.make([directory(TOP), regular(f"{TOP}/{TOP}", script, 0o755)])
+
+        def reap():
+            if pids.exists():
+                try:
+                    os.kill(int(pids.read_text()), 9)
+                except (ProcessLookupError, ValueError):
+                    pass
+        self.addCleanup(reap)
+
+        began = time.monotonic()
+        with mock.patch.object(runtime, "VERSION_TIMEOUT_SECONDS", 1.5):
+            self.install(archive)  # it printed the version and exited: accepted
+        self.assertLess(time.monotonic() - began, 1.5)
+        child = int(pids.read_text())
+        for _ in range(20):  # the group kill is sent; the system reaps it a moment later
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(child, 0)
+
+    def test_N5_the_python_floor_refusal_says_why_on_stderr_and_shows_the_usual_sentence(self):
+        archive = self.make(runtime_entries())
+        self.pin(archive)
+        with mock.patch.object(runtime.sys, "version_info", (3, 13, 3, "final", 0)), \
+                mock.patch.object(runtime.sys, "stderr", io.StringIO()) as err, \
+                self.assertRaises(voxcpm_model.VoxcpmModelError) as raised:
+            runtime.install(self.models, lambda fraction: None, fetch=mock.Mock())
+        self.assertEqual(str(raised.exception), voxcpm_model.NO_RUNTIME_MESSAGE)
+        self.assertIn("3.13.4", err.getvalue())
+        self.assertIn("3.13.3", err.getvalue())
+
+    def test_N5_check_unpack_applies_the_same_floor(self):
+        archive = self.make(runtime_entries())
+        destination = self.work / "out"
+        destination.mkdir()
+        with mock.patch.object(runtime.sys, "version_info", (3, 13, 3, "final", 0)), \
+                mock.patch.object(runtime.sys, "stderr", io.StringIO()), \
+                self.assertRaises(runtime._Unsafe):
+            runtime.check_unpack(archive, destination)
+        self.assertEqual(list(destination.iterdir()), [])
 
 
 class KeepingTests(RuntimeTestCase):
@@ -615,9 +711,14 @@ class BuildScriptTests(RuntimeTestCase):
         target = folder / TOP / "file.txt"
         target.write_text("x")
         # Things the builder's Mac would otherwise leak into the headers.
-        subprocess.run(["xattr", "-w", "com.example.note", "secret", str(target)], check=False)
-        subprocess.run(["chmod", "+a", "everyone allow read", str(target)], check=False)
-        subprocess.run(["chflags", "nodump", str(target)], check=False)
+        # Each must really be set, or the check below proves nothing: say so
+        # and skip where this volume cannot hold one.
+        for command in (["xattr", "-w", "com.example.note", "secret", str(target)],
+                        ["chmod", "+a", "everyone allow read", str(target)],
+                        ["chflags", "nodump", str(target)]):
+            done = subprocess.run(command, capture_output=True, text=True)
+            if done.returncode != 0:
+                self.skipTest(f"{command[0]} unsupported here (exit {done.returncode}): {done.stderr.strip()}")
         archive = self.work / "throwaway.tar.xz"
         done = subprocess.run(["tar", *flags, "-C", str(folder), "-cJf", str(archive), TOP],
                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "COPYFILE_DISABLE": "1"})
@@ -648,6 +749,36 @@ class BuildScriptTests(RuntimeTestCase):
                 done = run_script(f'check_names "{archive}"')
                 self.assertNotEqual(done.returncode, 0, done.stdout)
                 self.assertIn("verify:", done.stderr)
+
+    def test_N3_an_archive_with_every_entry_outside_the_top_folder_is_refused(self):
+        # With no line inside voxcpm-server/, the old `grep -v | grep -q` form
+        # read the first grep's match as a failure and passed the archive.
+        archive = self.archive([regular("a/one"), regular("b/two"), regular("c/three")])
+        done = run_script(f'check_names "{archive}"')
+        self.assertNotEqual(done.returncode, 0, done.stdout)
+        self.assertIn("outside voxcpm-server/", done.stderr)
+
+    def test_N2_every_python_call_in_the_script_skips_bytecode(self):
+        text = SCRIPT.read_text()
+        calls = [line for line in text.splitlines() if '"$python" ' in line and " -I" in line]
+        self.assertTrue(calls)
+        for line in calls:
+            self.assertIn(" -I -B ", line, line)
+
+    def test_N5_package_prints_the_archive_path_relative_to_the_repository(self):
+        root = self.work / "repo"
+        runtime_file = root / "src/vieneu_reader/speech/voxcpm/runtime.py"
+        runtime_file.parent.mkdir(parents=True)
+        runtime_file.write_text('RUNTIME_VERSION = "2"\n')
+        built = root / "build/voxcpm-runtime/voxcpm-server"
+        built.mkdir(parents=True)
+        (built / "voxcpm-server").write_text("#!/bin/sh\n")
+        (built / "voxcpm-server").chmod(0o755)
+        done = run_script(f'project_root="{root}"; work="{root}/build/voxcpm-runtime"; folder="$work/voxcpm-server"; package')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        line = next(row for row in done.stdout.splitlines() if row.startswith("archive:"))
+        self.assertEqual(line.split()[1], "build/voxcpm-runtime/voxcpm-runtime-2-arm64.tar.xz")
+        self.assertNotIn(str(root), done.stdout)
 
     def test_S2_a_clean_archive_passes_the_name_check(self):
         done = run_script(f'check_names "{self.archive(runtime_entries())}"')

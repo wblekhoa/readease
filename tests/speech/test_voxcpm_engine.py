@@ -423,7 +423,7 @@ class RuntimeIdentityTests(EngineCase):
 
     def test_B1_a_pinned_runtime_is_keyed_on_its_version_and_an_unpinned_one_on_none(self):
         # The hand-installed runtime (no pin) must never share a key with the
-        # real runtime 1 that a pin will name: audio it speaks is not replayed.
+        # real runtime 2 that a pin will name: audio it speaks is not replayed.
         unpinned = self.engine.model_revision
         self.assertTrue(unpinned.endswith("+rt-none"), unpinned)
         self.pinned("1")
@@ -438,7 +438,7 @@ class RuntimeIdentityTests(EngineCase):
     def test_B1_the_identity_does_not_change_when_the_runtime_starts(self):
         # Read before the first start and after it, for the same runtime: one
         # value, so the cache is neither split nor mixed by the start.
-        for reported in ("1", None):
+        for reported in (runtime.RUNTIME_VERSION, None):
             with self.subTest(reported=reported):
                 engine = self.engine_on(versioned_server(reported), start_timeout=10)
                 before = engine.model_revision
