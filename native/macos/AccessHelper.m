@@ -12,8 +12,6 @@ static const CGFloat helperGap = 12;
 static const CGFloat helperRadius = 14;
 static const NSTimeInterval followInterval = 0.25;
 static const NSTimeInterval helperLifetime = 180;
-// How many missed looks (followInterval apart) mean Settings has closed.
-static const int missedLooksToClose = 4;
 static NSString *const settingsBundleId = @"com.apple.systempreferences";
 
 // Pure placement. `s*` is the Settings window in window-list coordinates (origin
@@ -69,6 +67,8 @@ static BOOL settingsWindow(CGRect *frame, BOOL *running) {
 @property NSURL *url;
 @end
 @implementation RDXAccessDragView
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityImageRole; }
+- (BOOL)isAccessibilityElement { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 - (void)mouseDown:(NSEvent *)event {}
@@ -128,7 +128,6 @@ static BOOL settingsWindow(CGRect *frame, BOOL *running) {
 @property NSTimer *follow;
 @property NSTimer *expiry;
 @property BOOL seen;
-@property int missed;
 @end
 
 static RDXAccessController *controller;
@@ -211,15 +210,15 @@ static RDXAccessController *controller;
     BOOL running = NO;
     if (settingsWindow(&frame, &running)) {
         self.seen = YES;
-        self.missed = 0;
         [self placeBeside:frame];
-    } else if (self.seen && (!running || ++self.missed >= missedLooksToClose)) {
+    } else if (self.seen && !running) {
+        // Settings quit. A minimised window, or one on another Space, is
+        // off-screen too but still open: the helper stays where it was.
         [self hide];
     }
 }
 - (void)show {
     self.seen = NO;
-    self.missed = 0;
     [self.follow invalidate];
     [self.expiry invalidate];
     CGRect frame;

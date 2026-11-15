@@ -643,6 +643,7 @@ export const TEXT = {
   "apple.drag_hint": ["Kéo ReadEase vào danh sách", "Drag ReadEase into the list"],
   "apple.access_ok": ["Đã cấp quyền.", "Access granted."],
   "apple.relaunch_reading": ["Đang đọc. Khởi động lại sẽ dừng.", "A reading is playing. Relaunching stops it."],
+  "apple.relaunch_export": ["Đang xuất file. Khởi động lại khi xong.", "An export is running. Relaunch when it ends."],
   "apple.error.encrypted": ["Mục này có DRM, không sao chép được.", "This item is encrypted and cannot be copied."],
   "apple.error.too_large": ["Tệp này quá lớn để nhập.", "This file is too large to import."],
   "apple.error.book_gone": ["Mục này không còn trong Apple Books.", "This item is no longer in Apple Books."],

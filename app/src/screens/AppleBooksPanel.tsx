@@ -135,6 +135,7 @@ export function AppleBooksPanel({
   const relaunchable = canRelaunch(access);
   /* A reading is playing and the person has been told a relaunch stops it. */
   const [asked, setAsked] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const latest = useRef(access);
   latest.current = access;
   const reading = useRef(false);
@@ -211,7 +212,11 @@ export function AppleBooksPanel({
   };
   const restart = async () => {
     const playing = await invoke<boolean>("reading_busy").catch(() => false);
-    if (relaunchStep(playing, asked) === "ask") { setAsked(true); return; }
+    const exporting = await invoke<boolean>("export_busy").catch(() => false);
+    const next = relaunchStep(playing, asked, exporting);
+    setWaiting(next === "wait");
+    if (next === "wait") return;
+    if (next === "ask") { setAsked(true); return; }
     armReopen(localStorage);
     relaunch().catch(() => clearReopen(localStorage));
   };
@@ -338,7 +343,7 @@ export function AppleBooksPanel({
               <LockIcon className="h-5 w-5 shrink-0 text-ink-mute" />
               <Notice className="min-w-0 flex-1">
                 <span title={text("apple.error.not_permitted")}>
-                  {text(asked ? "apple.relaunch_reading" : "apple.access_line")}
+                  {text(waiting ? "apple.relaunch_export" : asked ? "apple.relaunch_reading" : "apple.access_line")}
                 </span>
               </Notice>
               {relaunchable && (

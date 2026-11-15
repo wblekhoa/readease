@@ -1538,6 +1538,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
   if (command === "show_access_helper") return Promise.resolve(false);
   if (command === "hide_access_helper") return Promise.resolve(null);
   if (command === "reading_busy") return Promise.resolve(READING_BUSY);
+  if (command === "export_busy") return Promise.resolve(false);
   if (command === "plugin:opener|open_url") return Promise.resolve(null);
   if (command === "engine_voices") {
     return Promise.resolve([

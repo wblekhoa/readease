@@ -70,9 +70,12 @@ export function keepReopen(state: Access): boolean {
   return state.refused;
 }
 
-/** A restart while a reading plays asks once first; no reading, or an
- * answered question, goes ahead. */
-export function relaunchStep(reading: boolean, asked: boolean): "ask" | "go" {
+/** A restart while an export runs waits: the shell would keep the app open
+ * for the export but remember the restart, so the next ordinary quit would
+ * relaunch. A restart while a reading plays asks once first; no reading, or
+ * an answered question, goes ahead. */
+export function relaunchStep(reading: boolean, asked: boolean, exporting = false): "wait" | "ask" | "go" {
+  if (exporting) return "wait";
   return reading && !asked ? "ask" : "go";
 }
 

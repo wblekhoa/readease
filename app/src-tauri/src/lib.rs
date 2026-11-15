@@ -188,6 +188,14 @@ fn reading_busy(app: tauri::AppHandle) -> bool {
     reading_tray::is_active(&app)
 }
 
+/// True while an export runs. A relaunch then would be held open by the exit
+/// check but the restart request stays set in Tauri, so the next quit would
+/// relaunch; the Apple Books panel waits instead.
+#[tauri::command]
+fn export_busy(app: tauri::AppHandle) -> bool {
+    engine_of(&app).is_some_and(|engine| engine.is_exporting())
+}
+
 #[cfg(test)]
 mod bundle_tests {
     use super::app_bundle_of;
@@ -952,6 +960,7 @@ pub fn run() {
             engine_voices,
             reveal_app_in_finder,
             reading_busy,
+            export_busy,
             access_helper::show_access_helper,
             access_helper::hide_access_helper,
             copy_text,

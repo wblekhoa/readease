@@ -102,6 +102,11 @@ test("Relaunch while a reading plays asks once, then goes", () => {
   assert.equal(relaunchStep(true, true), "go");
 });
 
+test("Relaunch during an export waits, whatever else is true", () => {
+  assert.equal(relaunchStep(false, false, true), "wait");
+  assert.equal(relaunchStep(true, true, true), "wait");
+});
+
 test("the reopen flag is one-shot: peeked, then cleared", () => {
   const store = memory();
   assert.equal(peekReopen(store), false);

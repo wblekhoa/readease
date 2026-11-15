@@ -31,8 +31,11 @@ Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs
   the row adds a secondary **Khởi động lại**. The reopen note is set when Settings opens (so macOS's own Quit & Reopen
   also brings the sheet back), cleared on a grant, on a refused relaunch, and on a close while not refused. A reading
   in progress (the shell's `reading_busy`) makes the first press ask and the second go ahead, in the row itself, because
-  a native confirm needs a new dialog permission; an export is stopped by the shell's exit check, which asks on the
-  export panel. Remaining gap: if that export panel is cancelled the relaunch note stays armed until it expires (10 min).
+  a native confirm needs a new dialog permission. While an export runs (the shell's `export_busy`) Relaunch waits with
+  "Đang xuất file. Khởi động lại khi xong.": Tauri's restart request stays set after the export check holds the app open,
+  so the next ordinary quit would relaunch. The drag helper closes only when System Settings quits; a minimised window or
+  one on another Space keeps it. Accepted: a sheet closed while still refused keeps the reopen note, so returning to the
+  library within 10 minutes opens it once more.
   The long refusal sentence (`apple.error.not_permitted`) is the row line's hover text.
 - **Evidence**: `app/tests/appleBooksAccess.test.ts`; dev mock `?apple=denied` in light and dark.
 - **Reversal**: a new entry here.
