@@ -25,6 +25,7 @@ product at `website:/projects/readease`.
   - The Apple Books sheet on a Mac without Full Disk Access now hides Sync and shows one row: **Mở Cài đặt** opens the right pane with a small panel beside it holding the ReadEase icon to drag in; the sheet notices the grant on its own and shows the normal sheet with "Đã cấp quyền."; if the Mac still refuses after you come back from Settings, a quiet **Khởi động lại** button appears (it asks first while a reading plays), and the sheet reopens once after a restart (not yet tried against a real macOS grant).
   - Opening Full Disk Access from the Apple Books sheet now also shows a small floating panel beside System Settings with the ReadEase icon to drag into the list (not yet tried against a real drag).
   - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
+  - The menu bar icon shown while a reading plays is now a one-colour symbol like the other menu bar icons (macOS tints it for light and dark bars) instead of the full-colour app icon
 - **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
 - **Channel**: not released yet.
 - **Shown in**: GitHub release notes (to add when released).
