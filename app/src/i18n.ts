@@ -638,9 +638,12 @@ export const TEXT = {
     "macOS chưa cho ReadEase đọc Apple Books. Bật Full Disk Access cho ReadEase, rồi mở lại ReadEase.",
     "macOS has not let ReadEase read Apple Books. Turn on Full Disk Access for ReadEase, then reopen it.",
   ],
-  "apple.open_access": ["Mở Cài đặt hệ thống", "Open System Settings"],
+  "apple.access_line": ["Cần Full Disk Access để đọc Apple Books.", "Full Disk Access is needed to read Apple Books."],
+  "apple.open_access": ["Mở Cài đặt", "Open Settings"],
+  "apple.access_granted": ["Đã cấp quyền. Khởi động lại để dùng.", "Access granted. Relaunch to use it."],
   "apple.error.encrypted": ["Mục này có DRM, không sao chép được.", "This item is encrypted and cannot be copied."],
   "apple.error.too_large": ["Tệp này quá lớn để nhập.", "This file is too large to import."],
+  "apple.error.book_gone": ["Mục này không còn trong Apple Books.", "This item is no longer in Apple Books."],
   "apple.error.book_missing": ["Không thấy tệp của mục này.", "This item's file could not be found."],
   "apple.error.not_in_library": ["Nhập tài liệu trước rồi mới đồng bộ ghi chú.", "Import the document first, then sync its highlights."],
   "external.steps": [
@@ -662,7 +665,6 @@ export const TEXT = {
     "Bật xong là dùng được ngay. Nếu phím tắt vẫn không đọc, thoát ReadEase rồi mở lại.",
     "It works as soon as it is granted. If the shortcut still does not read, quit ReadEase and reopen it.",
   ],
-  "external.open_system_settings": ["Cài đặt hệ thống", "System Settings"],
   "external.open_settings": ["Mở Cài đặt quyền", "Open permission settings"],
   "external.history_clear": ["Xoá lịch sử", "Clear history"],
   // Paste and scan history kept on this Mac (RE-HIST-001…004).

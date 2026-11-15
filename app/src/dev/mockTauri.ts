@@ -496,6 +496,9 @@ const isEmpty = (name: string) => EMPTY.has(name) || EMPTY.has("all");
 /* `?apple=denied` is the Apple Books sheet on a Mac that has not granted Full
    Disk Access: the shelf request fails the way the engine reports it. */
 const APPLE_DENIED = new URLSearchParams(window.location.search).get("apple") === "denied";
+/* Opening the Full Disk Access pane stands in for the person flipping the
+   switch there: the next shelf read works. */
+let appleGranted = false;
 // Empty is the starting shelf, not a permanent ban on subsequent imports.
 if (isEmpty("library")) LIBRARY.splice(0);
 
@@ -1124,11 +1127,11 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     case "text.parts":
       return { parts: mockParts(String(params.text ?? "")) };
     case "applebooks.shelf":
-      if (APPLE_DENIED) throw new Error("engine refused applebooks.shelf: not_permitted");
+      if (APPLE_DENIED && !appleGranted) throw new Error("engine refused applebooks.shelf: not_permitted");
       return { books: isEmpty("apple") ? [] : APPLE_SHELF };
     case "applebooks.import": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
-      if (!row) throw new Error("engine refused applebooks.import: book_gone");
+      if (!row) throw new Error("engine refused applebooks.import: book_missing");
       if (row.status === "encrypted") throw new Error("engine refused applebooks.import: encrypted");
       const id = `imported-${row.asset_id}`;
       row.status = "linked"; row.book_id = id; row.paired_title = row.title;
@@ -1524,8 +1527,10 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(null);
   }
   if (command === "plugin:macos-permissions|request_full_disk_access_permission") {
+    appleGranted = true;
     return Promise.resolve(null);
   }
+  if (command === "reveal_app_in_finder") return Promise.resolve(null);
   if (command === "plugin:opener|open_url") return Promise.resolve(null);
   if (command === "engine_voices") {
     return Promise.resolve([

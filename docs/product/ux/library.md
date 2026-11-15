@@ -43,9 +43,11 @@ relations:
   (`--fill-{hue}-matte` with `--text-color-{hue}-stress` ink): the same document always gets the same one (a hash of its
   id), and two documents side by side on the shelf never share one.
 - **From Apple Books** opens a sheet listing the Apple Books shelf; books that cannot come in (too large, DRM) are dimmed
-  with the reason first on the line. When macOS has not granted Full Disk Access the sheet says so in one sentence
-  (turn it on for ReadEase, then reopen the app), shows one button that opens that System Settings pane, and keeps
-  "Sync all" disabled; "not found" appears only when Apple Books data is really absent (RE-LIB-012).
+  with the reason first on the line. While macOS has not granted Full Disk Access the sheet hides "Sync all" and shows
+  one row: a lock, one short line and one button (**Mở Cài đặt** / Open Settings) that opens that System Settings
+  pane and shows ReadEase in Finder so it can be dragged in. The sheet notices the grant by itself (on focus and every
+  1.5 s) and the row becomes one **Khởi động lại** / Relaunch button; after the relaunch the sheet opens once
+  (RE-LIB-012, RE-LIB-013). "Not found" appears only when Apple Books data is really absent.
 - Removing a book deletes its library entry and the app's own copy, never the file the reader imported from.
 - Library data lives in `~/Library/Application Support/VieNeu Reader/` (the folder name predates the ReadEase name and is
   kept so upgrades keep the library).

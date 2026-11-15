@@ -16,6 +16,7 @@ import { PaperCover } from "../ui/PaperCover";
 import { paperHues, wantsPaper, type PaperHue } from "../ui/paperTint";
 import { AppleBooksIcon, ImportIcon, ShelfIcon, TrashIcon } from "../ui/icons";
 import { AppleBooksPanel } from "./AppleBooksPanel";
+import { clearReopen, peekReopen } from "../ui/appleBooksAccess";
 
 export type LibraryBook = {
   id: string;
@@ -219,7 +220,11 @@ export function Library({
   const [notice, setNotice] = useState<NoticeState>(null);
   const [importing, setImporting] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [applePanel, setApplePanel] = useState(false);
+  /* After the relaunch that follows a Full Disk Access grant, the Apple Books
+     sheet opens once, where the person left off. Read in the initializer and
+     cleared in an effect, so a doubled initializer cannot eat it. */
+  const [applePanel, setApplePanel] = useState(() => peekReopen(localStorage));
+  useEffect(() => clearReopen(localStorage), []);
   /** Something is being dragged over the window: how many of the things in
    * hand are books. Null when nothing is. The overlay says what a drop will
    * do instead of making the person drop to find out. */

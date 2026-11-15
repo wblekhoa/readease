@@ -157,6 +157,42 @@ fn exit_now(app: tauri::AppHandle) {
     app.exit(0);
 }
 
+/// The `.app` folder an executable runs from (`.../ReadEase.app/Contents/MacOS/x`),
+/// or None when it is not inside a bundle (a dev build, a test binary).
+fn app_bundle_of(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    exe.ancestors()
+        .find(|dir| dir.extension().is_some_and(|ext| ext == "app"))
+        .map(std::path::Path::to_path_buf)
+}
+
+/// Shows ReadEase.app in Finder so it can be dragged into the Full Disk
+/// Access list. Nothing happens outside an app bundle (`tauri dev`).
+#[tauri::command]
+fn reveal_app_in_finder() {
+    let bundle = std::env::current_exe().ok().and_then(|exe| app_bundle_of(&exe));
+    if let Some(bundle) = bundle {
+        let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(bundle).spawn();
+    }
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::app_bundle_of;
+    use std::path::Path;
+
+    #[test]
+    fn the_bundle_is_found_from_the_executable_inside_it() {
+        let exe = Path::new("/Applications/ReadEase.app/Contents/MacOS/readease");
+        assert_eq!(app_bundle_of(exe).as_deref(), Some(Path::new("/Applications/ReadEase.app")));
+    }
+
+    #[test]
+    fn a_binary_outside_any_bundle_has_none() {
+        assert_eq!(app_bundle_of(Path::new("/work/target/debug/readease")), None);
+        assert_eq!(app_bundle_of(Path::new("/work/target/debug/deps/lib-1a2b")), None);
+    }
+}
+
 /// Called on the way out: true when the quit was intercepted for an
 /// install and the page has been told, false to let the quit proceed.
 fn intercept_quit_for_install(app: &tauri::AppHandle) -> bool {
@@ -891,6 +927,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             engine_voices,
+            reveal_app_in_finder,
             copy_text,
             translation::translation_status,
             translation::translation_models,

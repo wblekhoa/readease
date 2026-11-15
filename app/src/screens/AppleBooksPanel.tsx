@@ -9,12 +9,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { requestFullDiskAccessPermission } from "tauri-plugin-macos-permissions-api";
 import { engineMessage, text } from "../i18n";
 import { Button, IconButton, Input, Notice, Surface } from "../ui/controls";
 import { BookTile, EmptyState, MenuButton, MiniCover, Scrim, useLayerFocus } from "../ui/patterns";
 import { BookClosedIcon, BookIcon, ChevronDownIcon, CloseIcon, ImportIcon, LockIcon, SyncIcon } from "../ui/icons";
-import { refusalToken } from "../ui/engineRefusal";
+import { appleErrorKey, refusalToken } from "../ui/engineRefusal";
+import { START, accessView, armReopen, clearReopen, shouldPoll, step } from "../ui/appleBooksAccess";
 import { useCover } from "../ui/useCover";
 import { SEARCH_ABOVE, matchesQuery, orderShelfItems } from "../ui/shelfFilter";
 
@@ -36,21 +38,11 @@ function request<T>(method: string, params: object): Promise<T> {
   return invoke<{ result: T }>("engine_request", { method, params }).then((reply) => reply.result);
 }
 
-const ERROR_KEYS = {
-  not_permitted: "apple.error.not_permitted",
-  encrypted: "apple.error.encrypted",
-  too_large: "apple.error.too_large",
-  book_missing: "apple.error.book_missing",
-  not_in_library: "apple.error.not_in_library",
-} as const;
-
 const isRefusal = (raw: unknown): boolean => refusalToken(raw) === "not_permitted";
 
 function errorText(raw: unknown): string {
-  const token = refusalToken(raw);
-  return token !== null && token in ERROR_KEYS
-    ? text(ERROR_KEYS[token as keyof typeof ERROR_KEYS])
-    : engineMessage(raw);
+  const key = appleErrorKey(raw);
+  return key !== null ? text(key) : engineMessage(raw);
 }
 
 /** One book as a tile (owner, 02/09: two to a row, short, no colour). The
@@ -130,9 +122,12 @@ export function AppleBooksPanel({
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; message: string } | null>(null);
   const [query, setQuery] = useState("");
   /* macOS refuses the Books folder until Full Disk Access is granted: the
-     one error the person fixes in System Settings, so it carries the button
-     that opens the right pane. */
-  const [denied, setDenied] = useState(false);
+     one error the person fixes in System Settings. While refused the sheet
+     hides Sync and shows one row that opens the pane; once the folder reads,
+     one button relaunches the app so the grant holds. */
+  const [access, setAccess] = useState(START);
+  const view = accessView(access);
+  const reading = useRef(false);
   /* The field typed into stays put (27/09). The sheet is centred and sizes
      itself to its tiles, so a query that dropped tiles pulled the search box
      140px down under the typing. From the first letter until the box is
@@ -140,15 +135,49 @@ export function AppleBooksPanel({
   const [held, setHeld] = useState<number | null>(null);
 
   const refresh = useCallback(() => {
+    if (reading.current) return;
+    reading.current = true;
     request<{ books: ShelfBook[] }>("applebooks.shelf", {})
-      .then((reply) => setShelf(reply.books))
+      .then((reply) => {
+        setShelf(reply.books);
+        setAccess((state) => step(state, "ok"));
+      })
       .catch((error) => {
         setShelf([]);
-        setDenied(isRefusal(error));
-        setNotice({ tone: "error", message: errorText(error) });
-      });
+        if (isRefusal(error)) setAccess((state) => step(state, "refused"));
+        else {
+          setAccess((state) => step(state, "other"));
+          setNotice({ tone: "error", message: errorText(error) });
+        }
+      })
+      .finally(() => { reading.current = false; });
   }, []);
   useEffect(refresh, [refresh]);
+
+  /* Asked again while refused: the switch is flipped in System Settings and
+     the person comes back expecting the sheet to notice (the same way the
+     Accessibility card does - on focus, and every 1.5 s). Only while refused;
+     one read at a time. */
+  const polling = shouldPoll(access);
+  useEffect(() => {
+    if (!polling) return;
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 1500);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [polling, refresh]);
+
+  const openAccess = () => {
+    void requestFullDiskAccessPermission().catch(() => undefined);
+    // So the app can be dragged into the list that pane shows.
+    void invoke("reveal_app_in_finder").catch(() => undefined);
+  };
+  const restart = () => {
+    armReopen(localStorage);
+    relaunch().catch(() => clearReopen(localStorage));
+  };
 
   // A sheet like the others (HIG 4.2): opened from the keyboard it holds
   // the focus, and Escape hands it back to the button that opened it.
@@ -187,7 +216,7 @@ export function AppleBooksPanel({
       }
     }
     setWorking(null);
-    setDenied(refused);
+    if (refused) setAccess((state) => step(state, "refused"));
     setNotice(errors.length
       ? { tone: "error", message: errors.join(" · ") }
       : { tone: "ok", message: text("apple.summary", { imported, matched, unmatched }) });
@@ -246,7 +275,7 @@ export function AppleBooksPanel({
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
-        {shelf !== null && books.length === 0 && !notice && (
+        {shelf !== null && books.length === 0 && !notice && view === "open" && (
           <EmptyState
             icon={<BookClosedIcon className="h-8 w-8" />}
             note={text("apple.empty")}
@@ -267,6 +296,18 @@ export function AppleBooksPanel({
       {/* The one primary action, at the bottom beside what it will do - the
           macOS sheet shape; a summary or the progress takes the same spot. */}
       <div className="flex items-center gap-4 border-t border-edge px-6 py-4">
+        {view !== "open" ? (
+          <>
+            <LockIcon className="h-5 w-5 shrink-0 text-ink-mute" />
+            <Notice className="min-w-0 flex-1">
+              {text(view === "relaunch" ? "apple.access_granted" : "apple.access_line")}
+            </Notice>
+            <Button variant="primary" onClick={view === "relaunch" ? restart : openAccess}>
+              {text(view === "relaunch" ? "update.relaunch" : "apple.open_access")}
+            </Button>
+          </>
+        ) : (
+          <>
         <div className="min-w-0 flex-1">
           {working ? (
             <Notice className="truncate">{text("apple.working", working)}</Notice>
@@ -275,16 +316,9 @@ export function AppleBooksPanel({
                tail at the window's floor ("0 not fou…", 27/09). Two lines
                hold a summary; a longer list of failures keeps its words on
                hover, as every clipped line does. */
-            <>
-              <Notice tone={notice.tone} className={denied ? undefined : "line-clamp-2"}>
-                <span title={notice.message}>{notice.message}</span>
-              </Notice>
-              {denied && (
-                <Button className="mt-2" onClick={() => void requestFullDiskAccessPermission().catch(() => undefined)}>
-                  {text("apple.open_access")}
-                </Button>
-              )}
-            </>
+            <Notice tone={notice.tone} className="line-clamp-2">
+              <span title={notice.message}>{notice.message}</span>
+            </Notice>
           ) : shelf ? (
             <Notice className="truncate">
               {actionable.length
@@ -313,6 +347,8 @@ export function AppleBooksPanel({
             ]}
           />
         </span>
+          </>
+        )}
       </div>
     </Surface>
     </>
