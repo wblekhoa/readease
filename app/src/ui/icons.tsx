@@ -397,6 +397,18 @@ export function NoteIcon({ className }: { className?: string }) {
   );
 }
 
+/** A book's highlights together with its notes: the sticky note with one
+ * line marked by a thick highlighter band in place of a plain line, so it
+ * reads as both `NoteIcon` and `HighlightIcon` (owner, 15/11). */
+export function HighlightNoteIcon({ className }: { className?: string }) {
+  return (
+    <svg {...bulk} className={className}>
+      <path opacity={MASS} d="M20 8.25V18c0 3-1.79 4-4 4H8c-2.21 0-4-1-4-4V8.25c0-3.25 1.79-4 4-4 0 .62.25 1.18.66 1.59.41.41.97.66 1.59.66h3.5C14.99 6.5 16 5.49 16 4.25c2.21 0 4 .75 4 4Z" />
+      <path d="M16 4.25c0 1.24-1.01 2.25-2.25 2.25h-3.5c-.62 0-1.18-.25-1.59-.66C8.25 5.43 8 4.87 8 4.25 8 3.01 9.01 2 10.25 2h3.5c.62 0 1.18.25 1.59.66.41.41.66.97.66 1.59ZM8.5 11h7a1.75 1.75 0 0 1 0 3.5h-7a1.75 1.75 0 0 1 0-3.5ZM13 17.25H8c-.41 0-.75.34-.75.75s.34.75.75.75h5c.41 0 .75-.34.75-.75s-.34-.75-.75-.75Z" />
+    </svg>
+  );
+}
+
 /** What a reading will cost and how much of the book to spend it on
  * (owner, 04/09). A coin: a gauge would be read as the reading SPEED, and
  * a wallet's silhouette does not survive 20px. */

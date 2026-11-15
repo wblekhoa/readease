@@ -14,7 +14,7 @@ import { requestFullDiskAccessPermission } from "tauri-plugin-macos-permissions-
 import { engineMessage, text } from "../i18n";
 import { Button, IconButton, Input, Notice, Surface } from "../ui/controls";
 import { BookTile, EmptyState, MenuButton, MiniCover, Scrim, useLayerFocus } from "../ui/patterns";
-import { BookClosedIcon, BookIcon, ChevronDownIcon, CloseIcon, ImportIcon, LockIcon, SyncIcon } from "../ui/icons";
+import { BookClosedIcon, BookIcon, ChevronDownIcon, CloseIcon, HighlightIcon, HighlightNoteIcon, ImportIcon, LockIcon, NoteIcon, SyncIcon } from "../ui/icons";
 import { appleErrorKey, refusalToken } from "../ui/engineRefusal";
 import { START, accessView, armReopen, clearReopen, shouldPoll, step } from "../ui/appleBooksAccess";
 import { useCover } from "../ui/useCover";
@@ -76,11 +76,11 @@ function ShelfTile({ book, busy, onRun }: { book: ShelfBook; busy: boolean; onRu
           label={text("apple.import_options")}
           disabled={busy}
           items={[
-            { label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => onRun("none") },
+            { icon: <BookIcon />, label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => onRun("none") },
             ...(book.highlights > 0 ? [
-              { label: text("apple.import_highlights"), onSelect: () => onRun("highlights") },
-              { label: text("apple.import_notes"), onSelect: () => onRun("notes") },
-              { label: text("apple.import_both"), onSelect: () => onRun("both") },
+              { icon: <HighlightIcon />, label: text("apple.import_highlights"), onSelect: () => onRun("highlights") },
+              { icon: <NoteIcon />, label: text("apple.import_notes"), onSelect: () => onRun("notes") },
+              { icon: <HighlightNoteIcon />, label: text("apple.import_both"), onSelect: () => onRun("both") },
             ] : []),
           ]}
         />
@@ -340,10 +340,10 @@ export function AppleBooksPanel({
             label={text("apple.import_options")}
             disabled={!!working || actionable.length === 0}
             items={[
-              { label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => void run(actionable, "none") },
-              { label: text("apple.import_highlights"), onSelect: () => void run(actionable, "highlights") },
-              { label: text("apple.import_notes"), onSelect: () => void run(actionable, "notes") },
-              { label: text("apple.import_both"), onSelect: () => void run(actionable, "both") },
+              { icon: <BookIcon />, label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => void run(actionable, "none") },
+              { icon: <HighlightIcon />, label: text("apple.import_highlights"), onSelect: () => void run(actionable, "highlights") },
+              { icon: <NoteIcon />, label: text("apple.import_notes"), onSelect: () => void run(actionable, "notes") },
+              { icon: <HighlightNoteIcon />, label: text("apple.import_both"), onSelect: () => void run(actionable, "both") },
             ]}
           />
         </span>
