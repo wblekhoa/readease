@@ -1124,12 +1124,12 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     case "text.parts":
       return { parts: mockParts(String(params.text ?? "")) };
     case "applebooks.shelf":
-      if (APPLE_DENIED) throw new Error("applebooks.shelf failed: not_permitted");
+      if (APPLE_DENIED) throw new Error("engine refused applebooks.shelf: not_permitted");
       return { books: isEmpty("apple") ? [] : APPLE_SHELF };
     case "applebooks.import": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
-      if (!row) throw new Error("applebooks.import failed: book_gone");
-      if (row.status === "encrypted") throw new Error("applebooks.import failed: encrypted");
+      if (!row) throw new Error("engine refused applebooks.import: book_gone");
+      if (row.status === "encrypted") throw new Error("engine refused applebooks.import: encrypted");
       const id = `imported-${row.asset_id}`;
       row.status = "linked"; row.book_id = id; row.paired_title = row.title;
       LIBRARY.push({ id, title: row.title, source_format: "epub", segment_id: null, progress_ratio: null, progress_chapter: null, chapters: 9, size_bytes: 1_400_000, imported_at: new Date().toISOString(), from_apple_books: true, language: "vi", language_set: false, language_detected: "vi" });
@@ -1137,7 +1137,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     }
     case "applebooks.sync_notes": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
-      if (!row?.book_id) throw new Error("applebooks.sync_notes failed: not_in_library");
+      if (!row?.book_id) throw new Error("engine refused applebooks.sync_notes: not_in_library");
       return { book_id: row.book_id, matched: Math.max(0, row.highlights - 1), unmatched: row.highlights ? 1 : 0, skipped: 2 };
     }
     case "library.list":

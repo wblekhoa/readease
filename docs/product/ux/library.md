@@ -86,7 +86,7 @@ flowchart LR
 | `README.en.md` § Main features, § Limits | public description |
 
 ## Change log
-- 2026-11-15: Apple Books sheet - the not-permitted state carries a button to the Full Disk Access pane; evidence: dev mock `?apple=denied`, `app/tests/i18n.test.ts`.
+- 2026-11-15: Apple Books sheet - the not-permitted state carries a button to the Full Disk Access pane; evidence: dev mock `?apple=denied` (throws the shell's real wording), `app/tests/i18n.test.ts`, `app/tests/engineRefusal.test.ts`.
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).
 - 2026-10-21: RE-LIB-011 - Open / drop / Finder accept EPUB, PDF, Word (.docx, .doc), RTF, ODT, Markdown, HTML and TXT; the picker is named "Books and documents"; the badge shows the format (DOCX, MD…). ReadEase registers as an alternate viewer for .docx/.doc/.rtf/.odt/.md only - not for .txt or .html, which every Mac has many apps for.
 - 2026-10-10: created from code and CHANGELOG as of v0.1.21.

@@ -14,6 +14,7 @@ import { engineMessage, text } from "../i18n";
 import { Button, IconButton, Input, Notice, Surface } from "../ui/controls";
 import { BookTile, EmptyState, MenuButton, MiniCover, Scrim, useLayerFocus } from "../ui/patterns";
 import { BookClosedIcon, BookIcon, ChevronDownIcon, CloseIcon, ImportIcon, LockIcon, SyncIcon } from "../ui/icons";
+import { refusalToken } from "../ui/engineRefusal";
 import { useCover } from "../ui/useCover";
 import { SEARCH_ABOVE, matchesQuery, orderShelfItems } from "../ui/shelfFilter";
 
@@ -43,11 +44,13 @@ const ERROR_KEYS = {
   not_in_library: "apple.error.not_in_library",
 } as const;
 
-const isRefusal = (raw: unknown): boolean => /failed: not_permitted$/.test(String(raw));
+const isRefusal = (raw: unknown): boolean => refusalToken(raw) === "not_permitted";
 
 function errorText(raw: unknown): string {
-  const token = String(raw).replace(/^.*failed: /, "") as keyof typeof ERROR_KEYS;
-  return token in ERROR_KEYS ? text(ERROR_KEYS[token]) : engineMessage(raw);
+  const token = refusalToken(raw);
+  return token !== null && token in ERROR_KEYS
+    ? text(ERROR_KEYS[token as keyof typeof ERROR_KEYS])
+    : engineMessage(raw);
 }
 
 /** One book as a tile (owner, 02/09: two to a row, short, no colour). The
