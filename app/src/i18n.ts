@@ -640,6 +640,7 @@ export const TEXT = {
   ],
   "apple.access_line": ["Cần Full Disk Access để đọc Apple Books.", "Full Disk Access is needed to read Apple Books."],
   "apple.open_access": ["Mở Cài đặt", "Open Settings"],
+  "apple.drag_hint": ["Kéo ReadEase vào danh sách", "Drag ReadEase into the list"],
   "apple.access_ok": ["Đã cấp quyền.", "Access granted."],
   "apple.relaunch_reading": ["Đang đọc. Khởi động lại sẽ dừng.", "A reading is playing. Relaunching stops it."],
   "apple.error.encrypted": ["Mục này có DRM, không sao chép được.", "This item is encrypted and cannot be copied."],

@@ -45,7 +45,9 @@ relations:
 - **From Apple Books** opens a sheet listing the Apple Books shelf; books that cannot come in (too large, DRM) are dimmed
   with the reason first on the line. While macOS has not granted Full Disk Access the sheet hides "Sync all" and shows
   one row: a lock, one short line and one button (**Mở Cài đặt** / Open Settings) that opens that System Settings
-  pane and shows ReadEase in Finder so it can be dragged in. The sheet notices the grant by itself (on focus and every
+  pane and, in the installed app, a small floating panel beside System Settings with the app icon to drag into the list
+  (**Kéo ReadEase vào danh sách** / Drag ReadEase into the list; it follows the window and closes with it); a dev build
+  shows ReadEase in Finder instead. The sheet notices the grant by itself (on focus and every
   1.5 s) and shows the normal sheet with the note **Đã cấp quyền.** / Access granted. If it is still refused after the
   person has been to Settings and come back, the row adds one quiet **Khởi động lại** / Relaunch button (some Macs apply
   the grant only after a restart); with a reading playing, the first press says so and the second goes ahead. After a
@@ -90,6 +92,7 @@ flowchart LR
 | `README.en.md` § Main features, § Limits | public description |
 
 ## Change log
+- 2026-11-15: Apple Books sheet - a floating drag helper beside System Settings (RE-LIB-014); evidence: `app/src-tauri/src/access_helper.rs` placement tests; the drag itself needs a real Mac.
 - 2026-11-15: Apple Books sheet - a grant shows the normal sheet with a short note; Relaunch only after a trip to Settings; evidence: dev mock `?apple=denied` (`window.grantAppleBooks()` or a relaunch stands in for the switch; `&reading=busy` for the question), `app/tests/appleBooksAccess.test.ts`.
 - 2026-11-15: Apple Books sheet - the not-permitted state carries a button to the Full Disk Access pane; evidence: dev mock `?apple=denied` (throws the shell's real wording), `app/tests/i18n.test.ts`, `app/tests/engineRefusal.test.ts`.
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).

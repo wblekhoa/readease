@@ -1534,6 +1534,9 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(null);
   }
   if (command === "reveal_app_in_finder") return Promise.resolve(null);
+  // A dev build has no bundle to drag: the real shell answers false, so the Finder reveal stays the fallback.
+  if (command === "show_access_helper") return Promise.resolve(false);
+  if (command === "hide_access_helper") return Promise.resolve(null);
   if (command === "reading_busy") return Promise.resolve(READING_BUSY);
   if (command === "plugin:opener|open_url") return Promise.resolve(null);
   if (command === "engine_voices") {

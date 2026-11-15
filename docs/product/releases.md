@@ -23,8 +23,9 @@ product at `website:/projects/readease`.
   - The voice library now asks the engine whether a Vietnamese build is whole, instead of guessing from its size: a download cut off partway reads as unfinished with **Tải tiếp**, and a whole Standard build never does. After a cancelled download on a Mac with no usable Vietnamese build, the note no longer asks the person to choose one.
   - Apple Books sync on a Mac that has not granted Full Disk Access now says so, with a button to open the right System Settings pane, instead of claiming Apple Books has no data.
   - The Apple Books sheet on a Mac without Full Disk Access now hides Sync and shows one row: **Mở Cài đặt** opens the right pane and shows ReadEase in Finder to drag in; the sheet notices the grant on its own and shows the normal sheet with "Đã cấp quyền."; if the Mac still refuses after you come back from Settings, a quiet **Khởi động lại** button appears (it asks first while a reading plays), and the sheet reopens once after a restart (not yet tried against a real macOS grant).
+  - Opening Full Disk Access from the Apple Books sheet now also shows a small floating panel beside System Settings with the ReadEase icon to drag into the list (not yet tried against a real drag).
   - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
-- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024, RE-LIB-012, RE-LIB-013.
+- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
 - **Channel**: not released yet.
 - **Shown in**: GitHub release notes (to add when released).
 

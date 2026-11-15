@@ -135,6 +135,7 @@ test("the Apple Books refusal names the setting and the reopen, in both language
     assert.match(said, index === 0 ? /mở lại/ : /reopen/, `${language}: says to reopen`);
     assert.doesNotMatch(said, /[→←↑↓]/, `${language}: no glyph arrows`);
     assert.ok(textIn(language, "apple.open_access").length > 0, `${language}: button label`);
+    assert.ok(textIn(language, "apple.drag_hint").includes("ReadEase"), `${language}: drag line names the app`);
     assert.ok(textIn(language, "apple.access_ok").length > 0, `${language}: access granted note`);
     assert.ok(textIn(language, "apple.relaunch_reading").length > 0, `${language}: relaunch question`);
   }

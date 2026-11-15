@@ -12,6 +12,17 @@ tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/py
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
 
+## 2026-11-15 · Full Disk Access: a native drag helper beside System Settings
+- **Context**: the pane lists apps by drag, and showing ReadEase in Finder leaves the person to arrange two windows.
+- **Decision**: a non-activating floating AppKit panel (`native/macos/AccessHelper.m`, system frameworks only) beside
+  the Settings window, found through the window list by the Settings process (bundle id) and window bounds, never a
+  title (that needs Screen Recording). It drags the bundle's file URL. A tracked-window timer follows Settings and
+  closes the panel when it closes; a 3-minute limit bounds it. Chosen over a second Tauri window (new capability) and the
+  PermissionFlow plugin (new dependency). `show_access_helper` also takes the close label, so every string has its twin.
+  Outside a bundle it returns false and the Finder reveal remains. Placement maths is a pure C function tested from Rust.
+- **Evidence**: `app/src-tauri/src/access_helper.rs` tests; the `.m` compiles with `-Wall` without warnings.
+- **Reversal**: remove the helper; the Finder reveal alone is the earlier flow. A new entry here.
+
 ## 2026-11-15 · Full Disk Access: a read that works is a grant; Relaunch is a quiet fallback
 - **Context**: whether macOS 27 applies Full Disk Access to the running app or only after a restart was not known, and
   could not be tested without a real grant. The first flow forced a relaunch after every grant.

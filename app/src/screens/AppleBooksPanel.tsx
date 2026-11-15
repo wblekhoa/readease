@@ -188,19 +188,26 @@ export function AppleBooksPanel({
   useEffect(() => {
     if (!access.granted) return;
     clearReopen(localStorage);
+    void invoke("hide_access_helper").catch(() => undefined);
     setNotice({ tone: "ok", message: text("apple.access_ok") });
   }, [access.granted]);
   /* Closed while still refused keeps the note, so macOS's own Quit & Reopen
      brings the sheet back; any other close drops it. */
-  useEffect(() => () => { if (!keepReopen(latest.current)) clearReopen(localStorage); }, []);
+  useEffect(() => () => {
+    if (!keepReopen(latest.current)) clearReopen(localStorage);
+    void invoke("hide_access_helper").catch(() => undefined);
+  }, []);
   useEffect(() => { if (!relaunchable) setAsked(false); }, [relaunchable]);
 
   const openAccess = () => {
     setAccess(openedSettings);
     armReopen(localStorage);
     void requestFullDiskAccessPermission().catch(() => undefined);
-    // So the app can be dragged into the list that pane shows.
-    void invoke("reveal_app_in_finder").catch(() => undefined);
+    // So the app can be dragged into the list that pane shows: a small helper
+    // beside Settings, else (a dev build) the app shown in Finder.
+    invoke<boolean>("show_access_helper", { label: text("apple.drag_hint"), closeLabel: text("aria.close") })
+      .catch(() => false)
+      .then((shown) => { if (!shown) void invoke("reveal_app_in_finder").catch(() => undefined); });
   };
   const restart = async () => {
     const playing = await invoke<boolean>("reading_busy").catch(() => false);

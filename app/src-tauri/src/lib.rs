@@ -4,6 +4,7 @@ mod identity;
 mod window_frame;
 mod reading_tray;
 mod reading_panel;
+mod access_helper;
 mod translation;
 mod local_translator;
 
@@ -951,6 +952,8 @@ pub fn run() {
             engine_voices,
             reveal_app_in_finder,
             reading_busy,
+            access_helper::show_access_helper,
+            access_helper::hide_access_helper,
             copy_text,
             translation::translation_status,
             translation::translation_models,
@@ -987,7 +990,7 @@ pub fn run() {
         .run(|app, event| {
             // The translator's server is a child of this app, not of the
             // system: it goes when the app goes (RE-PLAY-031).
-            if let tauri::RunEvent::Exit = event { local_translator::stop(); }
+            if let tauri::RunEvent::Exit = event { local_translator::stop(); access_helper::hide_access_helper(); }
             // The system's "open these documents" (HIG 3.18): queue the
             // paths and nudge the page; it takes them when it can.
             // ⌘Q with an update waiting: the page installs, then `exit_now`.
