@@ -20,7 +20,8 @@ import { useId } from "react";
  * as ToggleButtonGroup); no icon package is a dependency of this app. So the
  * glyphs are copied in, as drawn in their source, and only the ones the
  * source has no equivalent for are drawn here: the A pair that sets reading
- * size, and the half-lit disc for "follow the Mac". Redrawing a glyph the
+ * size, the half-lit disc for "follow the Mac", and the two composed glyphs
+ * (`AiSpeakerIcon`, `HighlightNoteIcon`). Redrawing a glyph the
  * source already has produced a lopsided book and an off-balance stop, and
  * cost two rounds each (owner, 06/09: "tìm đúng … chứ đừng tự vẽ").
  *
@@ -398,8 +399,10 @@ export function NoteIcon({ className }: { className?: string }) {
 }
 
 /** A book's highlights together with its notes: the sticky note with one
- * line marked by a thick highlighter band in place of a plain line, so it
- * reads as both `NoteIcon` and `HighlightIcon` (owner, 15/11). */
+ * line marked by a thick band in place of a plain line, so it reads as both
+ * `NoteIcon` and `HighlightIcon` (owner asked, 15/11). The band is what the
+ * marker `HighlightIcon` draws leaves on a line: one metaphor, the marker and
+ * its mark. */
 export function HighlightNoteIcon({ className }: { className?: string }) {
   return (
     <svg {...bulk} className={className}>
@@ -639,8 +642,9 @@ export function StarIcon({ className }: { className?: string }) {
 }
 
 /** The read button's glyph: the source's speaker with a sparkle at its
- * foot, from the owner's own "ai-speaker" frame (14/09). The one composed
- * glyph in the file, and composed rather than drawn: the speaker and its
+ * foot, from the owner's own "ai-speaker" frame (14/09). One of the two
+ * composed glyphs in the file (the other is `HighlightNoteIcon`), and
+ * composed rather than drawn: the speaker and its
  * waves are the source's, as in `SpeakerIcon`; the sparkle is a plain
  * four-point star, and the body is knocked out around it so the star
  * stands off the mass the way the frame shows. Whole body at the light

@@ -16,7 +16,10 @@ import { Button, IconButton, Input, Notice, Surface } from "../ui/controls";
 import { BookTile, EmptyState, MenuButton, MiniCover, Scrim, useLayerFocus } from "../ui/patterns";
 import { BookClosedIcon, BookIcon, ChevronDownIcon, CloseIcon, HighlightIcon, HighlightNoteIcon, ImportIcon, LockIcon, NoteIcon, SyncIcon } from "../ui/icons";
 import { appleErrorKey, refusalToken } from "../ui/engineRefusal";
-import { START, accessView, armReopen, clearReopen, shouldPoll, step } from "../ui/appleBooksAccess";
+import {
+  START, accessView, armReopen, backInApp, canRelaunch, clearReopen, keepReopen, leftApp, openedSettings,
+  relaunchStep, shouldPoll, step,
+} from "../ui/appleBooksAccess";
 import { useCover } from "../ui/useCover";
 import { SEARCH_ABOVE, matchesQuery, orderShelfItems } from "../ui/shelfFilter";
 
@@ -123,10 +126,17 @@ export function AppleBooksPanel({
   const [query, setQuery] = useState("");
   /* macOS refuses the Books folder until Full Disk Access is granted: the
      one error the person fixes in System Settings. While refused the sheet
-     hides Sync and shows one row that opens the pane; once the folder reads,
-     one button relaunches the app so the grant holds. */
+     hides Sync and shows one row that opens the pane; a read that works
+     brings the normal sheet back. Some Macs apply the grant only after a
+     restart, so once the person has been to Settings and come back still
+     refused, the row also offers a relaunch. */
   const [access, setAccess] = useState(START);
   const view = accessView(access);
+  const relaunchable = canRelaunch(access);
+  /* A reading is playing and the person has been told a relaunch stops it. */
+  const [asked, setAsked] = useState(false);
+  const latest = useRef(access);
+  latest.current = access;
   const reading = useRef(false);
   /* The field typed into stays put (27/09). The sheet is centred and sizes
      itself to its tiles, so a query that dropped tiles pulled the search box
@@ -161,20 +171,40 @@ export function AppleBooksPanel({
   const polling = shouldPoll(access);
   useEffect(() => {
     if (!polling) return;
-    window.addEventListener("focus", refresh);
+    const back = () => { setAccess(backInApp); refresh(); };
+    const away = () => setAccess(leftApp);
+    window.addEventListener("focus", back);
+    window.addEventListener("blur", away);
     const timer = window.setInterval(refresh, 1500);
     return () => {
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", back);
+      window.removeEventListener("blur", away);
       window.clearInterval(timer);
     };
   }, [polling, refresh]);
 
+  /* A read that works after a refusal: say so once, and the reopen note has
+     done its job. */
+  useEffect(() => {
+    if (!access.granted) return;
+    clearReopen(localStorage);
+    setNotice({ tone: "ok", message: text("apple.access_ok") });
+  }, [access.granted]);
+  /* Closed while still refused keeps the note, so macOS's own Quit & Reopen
+     brings the sheet back; any other close drops it. */
+  useEffect(() => () => { if (!keepReopen(latest.current)) clearReopen(localStorage); }, []);
+  useEffect(() => { if (!relaunchable) setAsked(false); }, [relaunchable]);
+
   const openAccess = () => {
+    setAccess(openedSettings);
+    armReopen(localStorage);
     void requestFullDiskAccessPermission().catch(() => undefined);
     // So the app can be dragged into the list that pane shows.
     void invoke("reveal_app_in_finder").catch(() => undefined);
   };
-  const restart = () => {
+  const restart = async () => {
+    const playing = await invoke<boolean>("reading_busy").catch(() => false);
+    if (relaunchStep(playing, asked) === "ask") { setAsked(true); return; }
     armReopen(localStorage);
     relaunch().catch(() => clearReopen(localStorage));
   };
@@ -236,121 +266,124 @@ export function AppleBooksPanel({
 
   return (
     <>
-    <Scrim />
-    <Surface
-      ref={sheet}
-      style={held === null ? undefined : { minHeight: held }}
-      dialog={text("apple.title")}
-      modal
-      edge="strong"
-      radius="sheet"
-      layer="sheet"
-      className="fixed left-1/2 top-1/2 z-30 flex max-h-[84%] w-[38rem] -translate-x-1/2 -translate-y-1/2 flex-col shadow-lifted"
-    >
-      <div className="flex items-start gap-3 px-6 pb-4 pt-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-base font-bold">{text("apple.title")}</h2>
-          <p className="m-0 mt-1 text-xs text-ink-mute">{text("apple.one_way")}</p>
+      <Scrim />
+      <Surface
+        ref={sheet}
+        style={held === null ? undefined : { minHeight: held }}
+        dialog={text("apple.title")}
+        modal
+        edge="strong"
+        radius="sheet"
+        layer="sheet"
+        className="fixed left-1/2 top-1/2 z-30 flex max-h-[84%] w-[38rem] -translate-x-1/2 -translate-y-1/2 flex-col shadow-lifted"
+      >
+        <div className="flex items-start gap-3 px-6 pb-4 pt-5">
+          <div className="min-w-0 flex-1">
+            <h2 className="m-0 text-base font-bold">{text("apple.title")}</h2>
+            <p className="m-0 mt-1 text-xs text-ink-mute">{text("apple.one_way")}</p>
+          </div>
+          <IconButton onClick={onClose} disabled={!!working} aria-label={text("aria.close")} title={text("aria.close")}>
+            <CloseIcon />
+          </IconButton>
         </div>
-        <IconButton onClick={onClose} disabled={!!working} aria-label={text("aria.close")} title={text("aria.close")}>
-          <CloseIcon />
-        </IconButton>
-      </div>
 
-      {searchable && (
-        <div className="px-6 pb-3">
-          <Input
-            type="search"
-            value={query}
-            placeholder={text("apple.search")}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (!next) setHeld(null);
-              else if (!query) setHeld(sheet.current?.offsetHeight ?? null);
-              setQuery(next);
-            }}
-            className="w-full"
-          />
-        </div>
-      )}
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
-        {shelf !== null && books.length === 0 && !notice && view === "open" && (
-          <EmptyState
-            icon={<BookClosedIcon className="h-8 w-8" />}
-            note={text("apple.empty")}
-          />
-        )}
-        {books.length > 0 && ordered.length === 0 && (
-          <p className="m-0 text-sm text-ink-mute">{text("apple.no_match")}</p>
-        )}
-        {ordered.length > 0 && (
-          <div className="grid grid-cols-2 gap-3">
-            {ordered.map((book) => (
-              <ShelfTile key={book.asset_id} book={book} busy={!!working} onRun={(mode) => void run([book], mode)} />
-            ))}
+        {searchable && (
+          <div className="px-6 pb-3">
+            <Input
+              type="search"
+              value={query}
+              placeholder={text("apple.search")}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (!next) setHeld(null);
+                else if (!query) setHeld(sheet.current?.offsetHeight ?? null);
+                setQuery(next);
+              }}
+              className="w-full"
+            />
           </div>
         )}
-      </div>
 
-      {/* The one primary action, at the bottom beside what it will do - the
-          macOS sheet shape; a summary or the progress takes the same spot. */}
-      <div className="flex items-center gap-4 border-t border-edge px-6 py-4">
-        {view !== "open" ? (
-          <>
-            <LockIcon className="h-5 w-5 shrink-0 text-ink-mute" />
-            <Notice className="min-w-0 flex-1">
-              {text(view === "relaunch" ? "apple.access_granted" : "apple.access_line")}
-            </Notice>
-            <Button variant="primary" onClick={view === "relaunch" ? restart : openAccess}>
-              {text(view === "relaunch" ? "update.relaunch" : "apple.open_access")}
-            </Button>
-          </>
-        ) : (
-          <>
-        <div className="min-w-0 flex-1">
-          {working ? (
-            <Notice className="truncate">{text("apple.working", working)}</Notice>
-          ) : notice ? (
-            /* What an action came to is read whole: on one line it lost its
-               tail at the window's floor ("0 not fou…", 27/09). Two lines
-               hold a summary; a longer list of failures keeps its words on
-               hover, as every clipped line does. */
-            <Notice tone={notice.tone} className="line-clamp-2">
-              <span title={notice.message}>{notice.message}</span>
-            </Notice>
-          ) : shelf ? (
-            <Notice className="truncate">
-              {actionable.length
-                ? text("apple.ready_summary", { importable: importable.length, linked: linked.length, blocked: blocked.length })
-                : text("apple.nothing_to_do")}
-            </Notice>
-          ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
+          {shelf !== null && books.length === 0 && !notice && view === "open" && (
+            <EmptyState
+              icon={<BookClosedIcon className="h-8 w-8" />}
+              note={text("apple.empty")}
+            />
+          )}
+          {books.length > 0 && ordered.length === 0 && (
+            <p className="m-0 text-sm text-ink-mute">{text("apple.no_match")}</p>
+          )}
+          {ordered.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">
+              {ordered.map((book) => (
+                <ShelfTile key={book.asset_id} book={book} busy={!!working} onRun={(mode) => void run([book], mode)} />
+              ))}
+            </div>
+          )}
         </div>
-        <span className="flex items-center gap-1">
-          <Button
-            variant="primary"
-            disabled={!!working || actionable.length === 0}
-            onClick={() => void run(actionable, "none")}
-          >
-            {actionable.length ? text("apple.sync_count", { count: actionable.length }) : text("apple.sync_all")}
-          </Button>
-          <MenuButton
-            icon={<ChevronDownIcon />}
-            label={text("apple.import_options")}
-            disabled={!!working || actionable.length === 0}
-            items={[
-              { icon: <BookIcon />, label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => void run(actionable, "none") },
-              { icon: <HighlightIcon />, label: text("apple.import_highlights"), onSelect: () => void run(actionable, "highlights") },
-              { icon: <NoteIcon />, label: text("apple.import_notes"), onSelect: () => void run(actionable, "notes") },
-              { icon: <HighlightNoteIcon />, label: text("apple.import_both"), onSelect: () => void run(actionable, "both") },
-            ]}
-          />
-        </span>
-          </>
-        )}
-      </div>
-    </Surface>
+
+        {/* The one primary action, at the bottom beside what it will do - the
+            macOS sheet shape; a summary or the progress takes the same spot. */}
+        <div className="flex items-center gap-4 border-t border-edge px-6 py-4">
+          {view !== "open" ? (
+            <>
+              <LockIcon className="h-5 w-5 shrink-0 text-ink-mute" />
+              <Notice className="min-w-0 flex-1">
+                <span title={text("apple.error.not_permitted")}>
+                  {text(asked ? "apple.relaunch_reading" : "apple.access_line")}
+                </span>
+              </Notice>
+              {relaunchable && (
+                <Button onClick={() => void restart()}>{text("update.relaunch")}</Button>
+              )}
+              <Button variant="primary" onClick={openAccess}>{text("apple.open_access")}</Button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 flex-1">
+                {working ? (
+                  <Notice className="truncate">{text("apple.working", working)}</Notice>
+                ) : notice ? (
+                  /* What an action came to is read whole: on one line it lost its
+                     tail at the window's floor ("0 not fou…", 27/09). Two lines
+                     hold a summary; a longer list of failures keeps its words on
+                     hover, as every clipped line does. */
+                  <Notice tone={notice.tone} className="line-clamp-2">
+                    <span title={notice.message}>{notice.message}</span>
+                  </Notice>
+                ) : shelf ? (
+                  <Notice className="truncate">
+                    {actionable.length
+                      ? text("apple.ready_summary", { importable: importable.length, linked: linked.length, blocked: blocked.length })
+                      : text("apple.nothing_to_do")}
+                  </Notice>
+                ) : null}
+              </div>
+              <span className="flex items-center gap-1">
+                <Button
+                  variant="primary"
+                  disabled={!!working || actionable.length === 0}
+                  onClick={() => void run(actionable, "none")}
+                >
+                  {actionable.length ? text("apple.sync_count", { count: actionable.length }) : text("apple.sync_all")}
+                </Button>
+                <MenuButton
+                  icon={<ChevronDownIcon />}
+                  label={text("apple.import_options")}
+                  disabled={!!working || actionable.length === 0}
+                  items={[
+                    { icon: <BookIcon />, label: text("apple.import_only"), hint: text("apple.default"), onSelect: () => void run(actionable, "none") },
+                    { icon: <HighlightIcon />, label: text("apple.import_highlights"), onSelect: () => void run(actionable, "highlights") },
+                    { icon: <NoteIcon />, label: text("apple.import_notes"), onSelect: () => void run(actionable, "notes") },
+                    { icon: <HighlightNoteIcon />, label: text("apple.import_both"), onSelect: () => void run(actionable, "both") },
+                  ]}
+                />
+              </span>
+            </>
+          )}
+        </div>
+      </Surface>
     </>
   );
 }

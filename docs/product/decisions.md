@@ -4,13 +4,27 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2026-11-14
+updated: 2026-11-15
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2026-11-15 · Full Disk Access: a read that works is a grant; Relaunch is a quiet fallback
+- **Context**: whether macOS 27 applies Full Disk Access to the running app or only after a restart was not known, and
+  could not be tested without a real grant. The first flow forced a relaunch after every grant.
+- **Decision**: both behaviours work without a test. A successful shelf read after a refusal shows the normal sheet
+  with "Đã cấp quyền." and no relaunch. While still refused after Open Settings, the window leaving and coming back,
+  the row adds a secondary **Khởi động lại**. The reopen note is set when Settings opens (so macOS's own Quit & Reopen
+  also brings the sheet back), cleared on a grant, on a refused relaunch, and on a close while not refused. A reading
+  in progress (the shell's `reading_busy`) makes the first press ask and the second go ahead, in the row itself, because
+  a native confirm needs a new dialog permission; an export is stopped by the shell's exit check, which asks on the
+  export panel. Remaining gap: if that export panel is cancelled the relaunch note stays armed until it expires (10 min).
+  The long refusal sentence (`apple.error.not_permitted`) is the row line's hover text.
+- **Evidence**: `app/tests/appleBooksAccess.test.ts`; dev mock `?apple=denied` in light and dark.
+- **Reversal**: a new entry here.
 
 ## 2026-11-14 · Correction: every local voice loads onnxruntime, and whole means the engine says so
 - **Context**: the entry below says onnxruntime is imported for the English voices. VieNeu, Kokoro and the English

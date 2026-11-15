@@ -158,10 +158,11 @@ fn exit_now(app: tauri::AppHandle) {
 }
 
 /// The `.app` folder an executable runs from (`.../ReadEase.app/Contents/MacOS/x`),
-/// or None when it is not inside a bundle (a dev build, a test binary).
+/// or None when it is not inside a bundle (a dev build, a test binary, a
+/// folder that merely ends in `.app`).
 fn app_bundle_of(exe: &std::path::Path) -> Option<std::path::PathBuf> {
     exe.ancestors()
-        .find(|dir| dir.extension().is_some_and(|ext| ext == "app"))
+        .find(|dir| dir.extension().is_some_and(|ext| ext == "app") && exe.starts_with(dir.join("Contents/MacOS")))
         .map(std::path::Path::to_path_buf)
 }
 
@@ -171,8 +172,19 @@ fn app_bundle_of(exe: &std::path::Path) -> Option<std::path::PathBuf> {
 fn reveal_app_in_finder() {
     let bundle = std::env::current_exe().ok().and_then(|exe| app_bundle_of(&exe));
     if let Some(bundle) = bundle {
-        let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(bundle).spawn();
+        // `open` returns at once; a thread waits on it so no zombie is left.
+        if let Ok(mut child) = std::process::Command::new("/usr/bin/open").arg("-R").arg(bundle).spawn() {
+            std::thread::spawn(move || { let _ = child.wait(); });
+        }
     }
+}
+
+/// True while a reading is running or warming up: the Apple Books panel asks
+/// before a relaunch would cut it off. (An export is guarded by the shell's
+/// own exit check.)
+#[tauri::command]
+fn reading_busy(app: tauri::AppHandle) -> bool {
+    reading_tray::is_active(&app)
 }
 
 #[cfg(test)]
@@ -190,6 +202,16 @@ mod bundle_tests {
     fn a_binary_outside_any_bundle_has_none() {
         assert_eq!(app_bundle_of(Path::new("/work/target/debug/readease")), None);
         assert_eq!(app_bundle_of(Path::new("/work/target/debug/deps/lib-1a2b")), None);
+    }
+
+    #[test]
+    fn an_app_folder_only_counts_when_the_executable_is_in_its_macos_folder() {
+        assert_eq!(app_bundle_of(Path::new("/work/Dev.app/readease")), None);
+        assert_eq!(app_bundle_of(Path::new("/work/Dev.app/Contents/Resources/readease")), None);
+        assert_eq!(
+            app_bundle_of(Path::new("/work/Outer.app/Contents/MacOS/Helper.app/Contents/MacOS/helper")).as_deref(),
+            Some(Path::new("/work/Outer.app/Contents/MacOS/Helper.app")),
+        );
     }
 }
 
@@ -928,6 +950,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             engine_voices,
             reveal_app_in_finder,
+            reading_busy,
             copy_text,
             translation::translation_status,
             translation::translation_models,

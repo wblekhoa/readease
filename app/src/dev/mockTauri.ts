@@ -496,9 +496,13 @@ const isEmpty = (name: string) => EMPTY.has(name) || EMPTY.has("all");
 /* `?apple=denied` is the Apple Books sheet on a Mac that has not granted Full
    Disk Access: the shelf request fails the way the engine reports it. */
 const APPLE_DENIED = new URLSearchParams(window.location.search).get("apple") === "denied";
-/* Opening the Full Disk Access pane stands in for the person flipping the
-   switch there: the next shelf read works. */
+/* The person flips the switch in System Settings: the next shelf read works.
+   `window.grantAppleBooks()` is that flip for a Mac that applies it at once;
+   a relaunch (`plugin:process|restart`) is it for a Mac that needs a restart.
+   `?reading=busy` has a reading playing, for the relaunch question. */
 let appleGranted = false;
+(window as unknown as { grantAppleBooks: () => void }).grantAppleBooks = () => { appleGranted = true; };
+const READING_BUSY = new URLSearchParams(window.location.search).get("reading") === "busy";
 // Empty is the starting shelf, not a permanent ban on subsequent imports.
 if (isEmpty("library")) LIBRARY.splice(0);
 
@@ -1527,10 +1531,10 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(null);
   }
   if (command === "plugin:macos-permissions|request_full_disk_access_permission") {
-    appleGranted = true;
     return Promise.resolve(null);
   }
   if (command === "reveal_app_in_finder") return Promise.resolve(null);
+  if (command === "reading_busy") return Promise.resolve(READING_BUSY);
   if (command === "plugin:opener|open_url") return Promise.resolve(null);
   if (command === "engine_voices") {
     return Promise.resolve([
@@ -1610,7 +1614,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return new Promise((resolve) => window.setTimeout(() => resolve(null), 400));
   }
   if (command === "plugin:resources|close") return Promise.resolve(null);
-  if (command === "plugin:process|restart") return Promise.resolve(null);
+  if (command === "plugin:process|restart") { appleGranted = true; return Promise.resolve(null); }
   if (command === "exit_now") return Promise.resolve(null);
   if (command === "restart_engine") return Promise.resolve(null);
   /* The system open panel, answered with a canned path: the harness has

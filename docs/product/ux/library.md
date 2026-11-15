@@ -4,7 +4,7 @@ type: ux
 product: readease
 title: "ReadEase — Library (UX)"
 status: active
-updated: 2026-11-09
+updated: 2026-11-15
 summary: "How the ReadEase Library shelf works: importing PDF and EPUB by button, drag-and-drop or Apple Books, refusal feedback, removing a book while keeping the original, and per-book reading progress."
 tags: [area/data-import, area/book, stack/react, stack/tauri, surface/macos]
 relations:
@@ -46,8 +46,10 @@ relations:
   with the reason first on the line. While macOS has not granted Full Disk Access the sheet hides "Sync all" and shows
   one row: a lock, one short line and one button (**Mở Cài đặt** / Open Settings) that opens that System Settings
   pane and shows ReadEase in Finder so it can be dragged in. The sheet notices the grant by itself (on focus and every
-  1.5 s) and the row becomes one **Khởi động lại** / Relaunch button; after the relaunch the sheet opens once
-  (RE-LIB-012, RE-LIB-013). "Not found" appears only when Apple Books data is really absent.
+  1.5 s) and shows the normal sheet with the note **Đã cấp quyền.** / Access granted. If it is still refused after the
+  person has been to Settings and come back, the row adds one quiet **Khởi động lại** / Relaunch button (some Macs apply
+  the grant only after a restart); with a reading playing, the first press says so and the second goes ahead. After a
+  restart the sheet opens once (RE-LIB-012, RE-LIB-013). "Not found" appears only when Apple Books data is really absent.
 - Removing a book deletes its library entry and the app's own copy, never the file the reader imported from.
 - Library data lives in `~/Library/Application Support/VieNeu Reader/` (the folder name predates the ReadEase name and is
   kept so upgrades keep the library).
@@ -88,6 +90,7 @@ flowchart LR
 | `README.en.md` § Main features, § Limits | public description |
 
 ## Change log
+- 2026-11-15: Apple Books sheet - a grant shows the normal sheet with a short note; Relaunch only after a trip to Settings; evidence: dev mock `?apple=denied` (`window.grantAppleBooks()` or a relaunch stands in for the switch; `&reading=busy` for the question), `app/tests/appleBooksAccess.test.ts`.
 - 2026-11-15: Apple Books sheet - the not-permitted state carries a button to the Full Disk Access pane; evidence: dev mock `?apple=denied` (throws the shell's real wording), `app/tests/i18n.test.ts`, `app/tests/engineRefusal.test.ts`.
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).
 - 2026-10-21: RE-LIB-011 - Open / drop / Finder accept EPUB, PDF, Word (.docx, .doc), RTF, ODT, Markdown, HTML and TXT; the picker is named "Books and documents"; the badge shows the format (DOCX, MD…). ReadEase registers as an alternate viewer for .docx/.doc/.rtf/.odt/.md only - not for .txt or .html, which every Mac has many apps for.
