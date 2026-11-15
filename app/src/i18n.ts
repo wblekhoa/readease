@@ -635,9 +635,10 @@ export const TEXT = {
   ],
   "apple.empty": ["Apple Books chưa có mục nào.", "Apple Books has nothing yet."],
   "apple.error.not_permitted": [
-    "macOS chưa cho ReadEase đọc thư mục Apple Books. Cấp quyền Full Disk Access rồi thử lại.",
-    "macOS has not let ReadEase read the Apple Books folder. Grant Full Disk Access and try again.",
+    "macOS chưa cho ReadEase đọc Apple Books. Bật Full Disk Access cho ReadEase, rồi mở lại ReadEase.",
+    "macOS has not let ReadEase read Apple Books. Turn on Full Disk Access for ReadEase, then reopen it.",
   ],
+  "apple.open_access": ["Mở Cài đặt hệ thống", "Open System Settings"],
   "apple.error.encrypted": ["Mục này có DRM, không sao chép được.", "This item is encrypted and cannot be copied."],
   "apple.error.too_large": ["Tệp này quá lớn để nhập.", "This file is too large to import."],
   "apple.error.book_missing": ["Không thấy tệp của mục này.", "This item's file could not be found."],

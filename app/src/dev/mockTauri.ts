@@ -493,6 +493,9 @@ const EMPTY = new Set(
     .filter(Boolean),
 );
 const isEmpty = (name: string) => EMPTY.has(name) || EMPTY.has("all");
+/* `?apple=denied` is the Apple Books sheet on a Mac that has not granted Full
+   Disk Access: the shelf request fails the way the engine reports it. */
+const APPLE_DENIED = new URLSearchParams(window.location.search).get("apple") === "denied";
 // Empty is the starting shelf, not a permanent ban on subsequent imports.
 if (isEmpty("library")) LIBRARY.splice(0);
 
@@ -1121,6 +1124,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     case "text.parts":
       return { parts: mockParts(String(params.text ?? "")) };
     case "applebooks.shelf":
+      if (APPLE_DENIED) throw new Error("applebooks.shelf failed: not_permitted");
       return { books: isEmpty("apple") ? [] : APPLE_SHELF };
     case "applebooks.import": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
@@ -1517,6 +1521,9 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(PERMISSION !== "missing");
   }
   if (command === "plugin:macos-permissions|request_accessibility_permission") {
+    return Promise.resolve(null);
+  }
+  if (command === "plugin:macos-permissions|request_full_disk_access_permission") {
     return Promise.resolve(null);
   }
   if (command === "plugin:opener|open_url") return Promise.resolve(null);

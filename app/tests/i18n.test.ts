@@ -127,3 +127,13 @@ test("before a choice, the interface speaks the Mac's first language if it is Vi
   assert.equal(systemLanguage(["fr-FR"]), "en");
   assert.equal(systemLanguage([]), "en");
 });
+
+test("the Apple Books refusal names the setting and the reopen, in both languages, with a button for it", () => {
+  for (const [index, language] of (["vi", "en"] as const).entries()) {
+    const said = textIn(language, "apple.error.not_permitted");
+    assert.match(said, /Full Disk Access/, `${language}: names the setting`);
+    assert.match(said, index === 0 ? /mở lại/ : /reopen/, `${language}: says to reopen`);
+    assert.doesNotMatch(said, /[→←↑↓]/, `${language}: no glyph arrows`);
+    assert.ok(textIn(language, "apple.open_access").length > 0, `${language}: button label`);
+  }
+});

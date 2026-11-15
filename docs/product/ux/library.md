@@ -43,7 +43,9 @@ relations:
   (`--fill-{hue}-matte` with `--text-color-{hue}-stress` ink): the same document always gets the same one (a hash of its
   id), and two documents side by side on the shelf never share one.
 - **From Apple Books** opens a sheet listing the Apple Books shelf; books that cannot come in (too large, DRM) are dimmed
-  with the reason first on the line.
+  with the reason first on the line. When macOS has not granted Full Disk Access the sheet says so in one sentence
+  (turn it on for ReadEase, then reopen the app), shows one button that opens that System Settings pane, and keeps
+  "Sync all" disabled; "not found" appears only when Apple Books data is really absent (RE-LIB-012).
 - Removing a book deletes its library entry and the app's own copy, never the file the reader imported from.
 - Library data lives in `~/Library/Application Support/VieNeu Reader/` (the folder name predates the ReadEase name and is
   kept so upgrades keep the library).
@@ -54,7 +56,7 @@ relations:
 | Library (shelf) | state:library/empty · state:library/ready · state:library/error | empty · books listed · importing · import feedback (added N / refused with reason) · the list could not be opened ("Không mở được thư viện"; files on the Mac are untouched) | side column "Library" | open a book → Reader |
 | Open PDF or EPUB (system file dialog) | — | open · cancelled | button on the shelf | shelf with feedback |
 | Drag and drop | — | hover with count of readable files · drop | files dragged over the window | shelf with feedback |
-| Apple Books sheet | — | loading · list · searching · item not importable (dimmed + reason) · importing · summary | "From Apple Books" | sheet closes → shelf |
+| Apple Books sheet | — | loading · list · searching · item not importable (dimmed + reason) · importing · summary · not permitted (message + System Settings button) | "From Apple Books" | sheet closes → shelf |
 | Remove book | — | confirm · removed | book's menu on the shelf | shelf without the book |
 
 ## Flow
@@ -84,6 +86,7 @@ flowchart LR
 | `README.en.md` § Main features, § Limits | public description |
 
 ## Change log
+- 2026-11-15: Apple Books sheet - the not-permitted state carries a button to the Full Disk Access pane; evidence: dev mock `?apple=denied`, `app/tests/i18n.test.ts`.
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).
 - 2026-10-21: RE-LIB-011 - Open / drop / Finder accept EPUB, PDF, Word (.docx, .doc), RTF, ODT, Markdown, HTML and TXT; the picker is named "Books and documents"; the badge shows the format (DOCX, MD…). ReadEase registers as an alternate viewer for .docx/.doc/.rtf/.odt/.md only - not for .txt or .html, which every Mac has many apps for.
 - 2026-10-10: created from code and CHANGELOG as of v0.1.21.

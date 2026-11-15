@@ -4,7 +4,7 @@ type: logic
 product: readease
 title: "ReadEase — Library (logic)"
 status: active
-updated: 2026-11-09
+updated: 2026-11-15
 summary: "Managed PDF/EPUB import, duplicate and failure handling, language/progress ownership, schema boundaries and the Apple Books import boundary."
 tags: [area/data-import, area/storage, area/book, stack/python, surface/macos]
 reqPrefix: RE-LIB
@@ -44,6 +44,7 @@ Import/remove documents safely, preserving originals and durable book state. [Ho
 | RE-LIB-009 | Refuse Apple Books DRM content; font obfuscation alone is permitted. | live | [009](#evidence) |
 | RE-LIB-010 | Support OCR-based import of scanned PDFs. | not built | [010](#evidence) |
 | RE-LIB-011 | Import text documents as books: `.txt`, `.md`, `.html` and `.docx` with the standard library, `.doc`, `.rtf` and `.odt` through macOS `textutil` (to HTML, so text and paragraphs survive). Headings become chapters (Markdown `#`/`##`, HTML `h1`/`h2`, Word `Heading 1/2` and `Title`); a document without marked headings splits at short lines of their own like "Chương 3" / "Part II" - the keyword must be followed by a number (digits, roman, or a number word), so a sentence like "Hồi đó…" or "Chương trình…" stays text, and a chapter line with no body (a contents list) is kept as text rather than dropped. HTML marked `hidden`/`aria-hidden` is not read. A first heading that is itself a chapter line ("# Chương 1", `<h1>Chương 1</h1>`) is the first chapter, not the book's title; the title then comes from the file name. A title may follow after a separator ("Chương 1: Hà Nội") or, when the number is a numeral, after a space if it opens with a capital and the line does not end like a sentence ("Chương 1 Hà Nội", "Part II The Road"); "Hồi 5 giờ sáng tôi dậy." and "Hồi năm ngoái…" stay text. UTF-8 (BOM or not) and UTF-16 with a BOM are read; any other encoding is refused in words, never guessed. Text sources are capped at 20 MB; Word's main part at 100 MB with an element bound and no XML entity declarations. Each format is its own `source_format`, equal to its canonical suffix; `.markdown`, `.htm`/`.xhtml` and `.text` are read as `.md`, `.html` and `.txt` and kept under that suffix. | live | [011](#evidence) |
+| RE-LIB-012 | Locating the Apple Books databases tells a folder macOS will not list (`not_permitted`, fix: Full Disk Access) apart from one that is absent ("not found"); the lookup stays lazy and reads only through the one finder every caller uses. | live | [012](#evidence) |
 
 ## States and recovery
 
@@ -53,6 +54,7 @@ Import/remove documents safely, preserving originals and durable book state. [Ho
 | per-file import failure | preserve original/existing good import; remove only new partial work |
 | multi-file gesture | attempt serially/independently; one refusal does not roll back other successes |
 | missing/DRM/oversized Apple Books content | named refusal; never bypass protection |
+| Apple Books folder not listable by macOS | `not_permitted` token, not "not found"; nothing is copied or read |
 | older supported schema | ordered migration; failed step leaves original store unchanged |
 | future/malformed schema | refuse rather than guess a rewrite |
 | remove damaged or readable book | delete own row/copy; never the external source |
@@ -72,10 +74,12 @@ No OCR, DRM bypass or fixed-layout EPUB support. Home queue recovery is document
 - **009**: `tests/integrations/test_apple_books_sync.py` (`test_font_obfuscation_is_not_drm_but_encrypted_content_is`)
 - **010**: README "Limits": no OCR today
 - **011**: `src/vieneu_reader/importers/text.py`; `tests/importers/test_text.py` (every format, encodings, empty refusal, unsafe docx, damaged rtf, and the managed round trip `test_a_markdown_book_is_managed_reopened_and_reimported_as_the_same_book`); `app/tests/bookPaths.test.ts`. Probe 20/10: `.docx`/`.doc`/`.rtf`/`.odt` written by macOS itself import with their "Chương N" chapters. Frozen sidecar 21/10: the built `readease-engine`, driven over the protocol with a temp data root, imported `.docx`, `.doc`, `.rtf`, `.odt`, `.htm`, `.markdown` and `.txt` with their chapters, and reported the translator block.
+- **012**: `src/vieneu_reader/integrations/apple_books.py` (`_newest`); `tests/test_apple_books.py` (`LocatingTheDatabasesTests`: an unreadable folder raises `AppleBooksNotPermitted` for the library, annotation and writer lookups, a missing folder stays `AppleBooksUnavailable`; the unreadable cases skip when run as root). The macOS refusal itself on a real Mac is manual acceptance.
 
 Schema/progress/language: `tests/storage/test_repository.py` (`UpgradingOverAnOlderInstallTests`, `TheFirstRealMigrationTests`). Import rollback: `tests/importers/test_service.py`, `tests/importers/test_pdf.py`, `tests/importers/test_epub.py`. Headless tests use temporary managed files/Apple Books fixtures; live permissions and new Home Finder/drop remain manual acceptance.
 
 ## Change log
+- 2026-11-15: RE-LIB-012 - a Books folder macOS refuses to list is reported as not permitted instead of "not found".
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).
 
 - 2026-10-21: a chapter-line first heading is a chapter, not the title; frozen-sidecar evidence added.

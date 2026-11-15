@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { requestFullDiskAccessPermission } from "tauri-plugin-macos-permissions-api";
 import { engineMessage, text } from "../i18n";
 import { Button, IconButton, Input, Notice, Surface } from "../ui/controls";
 import { BookTile, EmptyState, MenuButton, MiniCover, Scrim, useLayerFocus } from "../ui/patterns";
@@ -41,6 +42,8 @@ const ERROR_KEYS = {
   book_missing: "apple.error.book_missing",
   not_in_library: "apple.error.not_in_library",
 } as const;
+
+const isRefusal = (raw: unknown): boolean => /failed: not_permitted$/.test(String(raw));
 
 function errorText(raw: unknown): string {
   const token = String(raw).replace(/^.*failed: /, "") as keyof typeof ERROR_KEYS;
@@ -123,6 +126,10 @@ export function AppleBooksPanel({
   const [working, setWorking] = useState<{ done: number; total: number; title: string } | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; message: string } | null>(null);
   const [query, setQuery] = useState("");
+  /* macOS refuses the Books folder until Full Disk Access is granted: the
+     one error the person fixes in System Settings, so it carries the button
+     that opens the right pane. */
+  const [denied, setDenied] = useState(false);
   /* The field typed into stays put (27/09). The sheet is centred and sizes
      itself to its tiles, so a query that dropped tiles pulled the search box
      140px down under the typing. From the first letter until the box is
@@ -132,7 +139,11 @@ export function AppleBooksPanel({
   const refresh = useCallback(() => {
     request<{ books: ShelfBook[] }>("applebooks.shelf", {})
       .then((reply) => setShelf(reply.books))
-      .catch((error) => { setShelf([]); setNotice({ tone: "error", message: errorText(error) }); });
+      .catch((error) => {
+        setShelf([]);
+        setDenied(isRefusal(error));
+        setNotice({ tone: "error", message: errorText(error) });
+      });
   }, []);
   useEffect(refresh, [refresh]);
 
@@ -153,6 +164,7 @@ export function AppleBooksPanel({
     let imported = 0, matched = 0, unmatched = 0;
     const errors: string[] = [];
     let touched = false;
+    let refused = false;
     for (const [index, book] of books.entries()) {
       setWorking({ done: index + 1, total: books.length, title: book.title });
       try {
@@ -167,10 +179,12 @@ export function AppleBooksPanel({
           unmatched += result.unmatched;
         }
       } catch (error) {
+        if (isRefusal(error)) refused = true;
         errors.push(`${book.title}: ${errorText(error)}`);
       }
     }
     setWorking(null);
+    setDenied(refused);
     setNotice(errors.length
       ? { tone: "error", message: errors.join(" · ") }
       : { tone: "ok", message: text("apple.summary", { imported, matched, unmatched }) });
@@ -258,9 +272,16 @@ export function AppleBooksPanel({
                tail at the window's floor ("0 not fou…", 27/09). Two lines
                hold a summary; a longer list of failures keeps its words on
                hover, as every clipped line does. */
-            <Notice tone={notice.tone} className="line-clamp-2">
-              <span title={notice.message}>{notice.message}</span>
-            </Notice>
+            <>
+              <Notice tone={notice.tone} className={denied ? undefined : "line-clamp-2"}>
+                <span title={notice.message}>{notice.message}</span>
+              </Notice>
+              {denied && (
+                <Button className="mt-2" onClick={() => void requestFullDiskAccessPermission().catch(() => undefined)}>
+                  {text("apple.open_access")}
+                </Button>
+              )}
+            </>
           ) : shelf ? (
             <Notice className="truncate">
               {actionable.length
