@@ -4,13 +4,24 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2026-11-15
+updated: 2026-12-05
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2026-12-05 · Two VoxCPM2 voices redesigned: Minh Khôi and Bảo Lâm
+- **Context**: the owner heard glitches and an uneven level in Minh Khôi; measured on an 8-sentence cloned read, the old
+  clips gave 17.2 (Minh Khôi) and 4.8 (Bảo Lâm) clicks per minute.
+- **Decision (owner, by listening 2026-12-05)**: new clips designed the 13/11 way (English instruct, `cfg_value` 2.0,
+  a seed whose clip has no clicks, pitch in range and a low noise floor), 0 clicks/min on the same read; gains re-measured
+  against the old clips' cloned level (Minh Khôi 5.4 → 3.4 dB, Bảo Lâm 4.4 → 3.7 dB). Hoàng Nam, Khải Minh, Hà Vy and
+  Hoài Thương keep their old clips: the owner preferred them.
+- **Evidence**: `src/vieneu_reader/speech/voxcpm/voices/{minh-khoi,bao-lam}.wav`, `voices.py`; pins in
+  `scripts/audit-public-release.py`. The voice digest changes, so cached audio of these two voices is re-made.
+- **Reversal**: restore the two clips and gains from git; a new entry here.
 
 ## 2026-11-15 · Full Disk Access: a native drag helper beside System Settings
 - **Context**: the pane lists apps by drag, and showing ReadEase in Finder leaves the person to arrange two windows.
