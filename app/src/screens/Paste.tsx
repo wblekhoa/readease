@@ -92,7 +92,7 @@ export function Paste({ content, onChange, onClear, count, overLimit, translatio
           <div className="-mx-3 mt-3 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
             <p className="m-0 text-xs text-ink-mute">{text("paste.empty_hint")}</p>
             {recents.length > 0 && (
-              <div className="mt-5">
+              <div className="mt-7">
                 <h2 className="m-0 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">{text("paste.recent")}</h2>
                 <div className="-mx-3 flex flex-col">
                   {recents.slice(0, RECENT_LIMIT).map((entry) => {

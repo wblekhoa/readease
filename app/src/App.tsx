@@ -2238,7 +2238,7 @@ export default function App() {
           on the strip itself, never on a control inside it). */}
       <div ref={headerBar} data-tauri-drag-region className="absolute inset-x-0 top-0 z-20">
         <GradientBlur edge="top" />
-        <div ref={headerRow} data-tauri-drag-region className="relative z-10 px-6 pb-6 pt-3">
+        <div ref={headerRow} data-tauri-drag-region className="relative z-10 px-6 py-3">
       <Toolbar
         leading={
           <div className="flex min-w-0 items-center gap-1">
