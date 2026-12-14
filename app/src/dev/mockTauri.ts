@@ -595,6 +595,7 @@ const MODELS = [
   { provider: "elevenlabs", model: "eleven_v4_turbo" },
   { provider: "elevenlabs", model: "eleven_flash_v2_5" },
   { provider: "elevenlabs", model: "eleven_v3" },
+  { provider: "elevenlabs", model: "eleven_v4" },
 ];
 
 const DEFAULT_MODEL: Record<string, string> = {
