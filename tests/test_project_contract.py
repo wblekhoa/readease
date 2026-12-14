@@ -42,6 +42,11 @@ class ProjectContractTests(unittest.TestCase):
                 # Brought by huggingface_hub already; named because the
                 # English lexicon download calls it directly.
                 "requests>=2.32,<3",
+                # Brought by gradio already; named because cover import
+                # opens images with it directly, and so the 2026 security
+                # advisories (fixed in 13.0.0) cannot come back by way of
+                # a looser transitive pin.
+                "pillow>=13,<14",
             ],
         )
 
