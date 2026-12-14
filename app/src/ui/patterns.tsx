@@ -14,6 +14,8 @@ import { WINDOW_BUTTONS_IN_PAGE } from "./host";
 import { dragTarget } from "./sidebarState";
 import readeaseMark from "../assets/readease-mark.png";
 import { Presence } from "./motion";
+import { createPortal } from "react-dom";
+import { useAnchoredLayer } from "./useAnchoredLayer";
 
 /** A row of controls that must share one corner.
  *
@@ -758,6 +760,9 @@ export function useLayerFocus(layer: RefObject<HTMLElement | null>) {
       const first = stops[0];
       const last = stops[stops.length - 1];
       let to: HTMLElement | undefined;
+      // A menu of this layer's, drawn on the body (MenuButton), handles its
+      // own Tab: it hands the focus back to its button inside this layer.
+      if (at instanceof HTMLElement && !element.contains(at) && at.closest("[data-menu-layer]")) return;
       if (!at || !element.contains(at)) to = event.shiftKey ? last : first;
       else if (event.shiftKey && (at === first || at === element)) to = last;
       else if (!event.shiftKey && at === last) to = first;
@@ -783,6 +788,12 @@ export function useLayerFocus(layer: RefObject<HTMLElement | null>) {
 /** An icon button that opens a short list of choices under it - or over
  * it, for a button in the bar at the bottom of the window (`side="above"`),
  * where a menu opened down falls out of the window (owner, 25/09).
+ *
+ * `side` is only the preference: the menu is measured against the window
+ * (`placeLayer`) and flips when the other side is the one with room, and it
+ * is drawn on the body, so a sheet that clips cannot cut it. The Apple Books
+ * sheet's "Đồng bộ" menu opened down off the bottom of the window with its
+ * last row cut in half (owner, 14/12).
  *
  * The first item is the default, marked as such; choosing anything closes
  * the menu, as do Escape and a click elsewhere. Small on purpose: this is
@@ -828,6 +839,8 @@ export function MenuButton({
   const holder = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const place = useAnchoredLayer(open, trigger, layer, { prefer: side, align, margin: 8 });
   useEffect(() => {
     if (!open) return;
     const items = () => [...(list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -836,7 +849,8 @@ export function MenuButton({
     // moves: the button let go of the focus when it was pressed.
     if (!pressedByPointer()) items()[0]?.focus({ preventScroll: true });
     const onDown = (event: MouseEvent) => {
-      if (!holder.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!holder.current?.contains(target) && !layer.current?.contains(target)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       // Swallow it entirely: the sheet under the menu also closes on
@@ -845,13 +859,21 @@ export function MenuButton({
       if (event.key === "Escape") {
         event.stopImmediatePropagation();
         setOpen(false);
-        if (holder.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
+        if (holder.current?.contains(document.activeElement) || layer.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
         return;
       }
       const rows = items();
       const at = rows.indexOf(document.activeElement as HTMLElement);
       if (at < 0) return;
-      if (event.key === "Tab") { setOpen(false); return; }
+      // Tab leaves the menu and closes it, back onto its button. The menu
+      // lives on the body, so the browser's own next stop after it would be
+      // outside the sheet the button belongs to - past a modal's trap.
+      if (event.key === "Tab") {
+        event.preventDefault();
+        trigger.current?.focus({ preventScroll: true });
+        setOpen(false);
+        return;
+      }
       const to = event.key === "ArrowDown" ? (at + 1) % rows.length
         : event.key === "ArrowUp" ? (at - 1 + rows.length) % rows.length
         : event.key === "Home" ? 0
@@ -885,15 +907,32 @@ export function MenuButton({
       >
         {icon}
       </IconButton>
+      {createPortal(
       <Presence open={open}>
+        <div
+          /* Outside the panel's DOM, so a panel that closes on a click
+             outside it must be told this is part of it. */
+          data-keeps-popover
+          data-menu-layer
+          className="fixed z-40"
+          style={{
+            left: place?.left ?? 0,
+            top: place?.top ?? 0,
+            // Unseen for the frame before it is measured, so it never shows
+            // in the wrong place first - by opacity, not visibility, because
+            // a menu opened from the keyboard focuses its first row at once.
+            opacity: place ? undefined : 0,
+            pointerEvents: place ? undefined : "none",
+          }}
+        >
         <Surface
+          ref={layer}
           edge="strong"
           material="glass"
           radius="menu"
           layer="menu"
-          className={`absolute z-40 layer-capped min-w-[15rem] overflow-y-auto p-2 shadow-lifted ${
-            side === "above" ? "bottom-full mb-[var(--layer-gap)]" : "top-full mt-[var(--layer-gap)]"
-          } ${align === "right" ? "right-0" : "left-0"}`}
+          className="min-w-[15rem] overflow-y-auto overscroll-contain p-2 shadow-lifted"
+          style={place ? { maxHeight: place.maxHeight } : undefined}
         >
           <div ref={list} role="menu" aria-label={label} className="flex flex-col">
             {items.map((item, index) => (
@@ -940,7 +979,10 @@ export function MenuButton({
             ))}
           </div>
         </Surface>
-      </Presence>
+        </div>
+      </Presence>,
+      document.body,
+      )}
     </span>
   );
 }
