@@ -134,23 +134,37 @@ def vieneu_single_stream(tts, device: str, sentences: list[str], voice: str | No
 
 def vieneu_batched(tts, device: str, sentences: list[str], voice: str | None, batch: int):
     """`batch` listeners whose sentences arrive together and share every
-    forward step on the GPU. Latency here is the wait for a WHOLE sentence
-    (no streaming in the batched path), so it is the worst case a listener
-    sees under that load."""
-    texts = (sentences * ((batch // len(sentences)) + 1))[:batch]
+    forward step on the GPU. Every batch size runs the SAME workload (the
+    whole corpus, repeated to 96 sentences), so the throughput figures
+    compare like for like. `group_s` is how long one group of `batch`
+    sentences takes: no streaming in the batched path, so it is the worst
+    wait a listener sees for a whole sentence under that load."""
+    workload = 96  # a multiple of every batch size tried, and 4x the corpus
+    texts = (sentences * -(-workload // len(sentences)))[:workload]
     _sync(device)
     start = time.perf_counter()
     wavs = tts.infer_batch(texts, voice=voice, batch_size=batch)
     _sync(device)
     wall = time.perf_counter() - start
     audio = sum(len(w) for w in wavs) / VIENEU_SR
+    groups = -(-len(texts) // batch)
     return {
         "batch": batch,
+        "sentences": len(texts),
         "wall_s": round(wall, 3),
+        "group_s": round(wall / groups, 3),
         "audio_s": round(audio, 2),
         "throughput_x": round(audio / wall, 2),
         "gpu_peak_gb": _gpu_peak_gb(device),
     }
+
+
+_BARRIER = None
+
+
+def _init_cpu_worker(barrier) -> None:
+    global _BARRIER
+    _BARRIER = barrier
 
 
 def _cpu_worker(args):
@@ -158,6 +172,9 @@ def _cpu_worker(args):
     os.environ["OMP_NUM_THREADS"] = str(threads)
     tts = load_vieneu("cpu", precision, threads)
     tts.infer(sentences[0])  # warm
+    # Every worker loads and warms before any starts the clock, so the
+    # measured window is only steady-state work running side by side.
+    _BARRIER.wait()
     audio = 0
     start = time.perf_counter()
     for _ in range(rounds):
@@ -172,10 +189,12 @@ def vieneu_cpu_parallel(precision: str, processes: int, threads: int, sentences,
     import multiprocessing as mp
 
     ctx = mp.get_context("spawn")
-    with ctx.Pool(processes) as pool:
-        results = pool.map(
-            _cpu_worker, [(precision, threads, sentences, rounds)] * processes
-        )
+    with ctx.Manager() as manager:
+        barrier = manager.Barrier(processes)
+        with ctx.Pool(processes, initializer=_init_cpu_worker, initargs=(barrier,)) as pool:
+            results = pool.map(
+                _cpu_worker, [(precision, threads, sentences, rounds)] * processes, chunksize=1
+            )
     start = min(r[0] for r in results)
     end = max(r[1] for r in results)
     audio = sum(r[2] for r in results)
@@ -316,7 +335,7 @@ def main() -> None:
                     break
                 report["batched"].append(result)
                 print(f"  batch {batch:>3}: {result['throughput_x']}x real time, "
-                      f"{result['wall_s']} s per round", flush=True)
+                      f"{result['group_s']} s per group", flush=True)
                 best = max(best, result["throughput_x"])
         else:
             del tts
