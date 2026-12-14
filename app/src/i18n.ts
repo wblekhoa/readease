@@ -426,6 +426,13 @@ export const TEXT = {
     "Giọng này thuộc một model không còn được cung cấp nữa, nên app không tính được tiền cho nó. Hãy chọn lại một giọng khác.",
     "This voice belongs to a model the app no longer offers, so it cannot price the reading. Pick another voice.",
   ],
+  /* The provider itself went away (OpenAI turns off every speech model on
+     6 January 2027; the app stopped offering it 14/12). Named, so the reader
+     knows it is not their key or their money, and told where to go. */
+  "voiceerr.provider_retired": [
+    "OpenAI ngừng cung cấp giọng đọc từ 6/1/2027 nên app đã gỡ giọng này. Hãy chọn một giọng ElevenLabs hoặc giọng trên máy.",
+    "OpenAI stops offering its reading voices on 6 January 2027, so the app no longer has this one. Pick an ElevenLabs voice or a voice on this Mac.",
+  ],
   "voiceerr.no_key": [
     "Chưa có khoá cho giọng này. Thêm khoá trong phần giọng đọc, hoặc chọn giọng trên máy.",
     "No key for this voice yet. Add one in the voice settings, or pick the voice on this Mac.",

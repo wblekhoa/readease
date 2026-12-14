@@ -127,13 +127,28 @@ export function costPhrase(
 
 /** The providers a key can be given to, in the order they are offered. */
 export const PROVIDERS: readonly { id: string; label: string; settingsKey: string }[] = [
-  { id: "openai", label: "OpenAI", settingsKey: "openai_api_key" },
   { id: "elevenlabs", label: "ElevenLabs", settingsKey: "elevenlabs_api_key" },
 ];
+
+/** Providers this app no longer reads with - the engine's
+ * `RETIRED_PROVIDERS`. Still RECOGNISED, because a book, the settings and a
+ * shortlist outlive them and the reader must be told what went away; never
+ * offered a key field, a catalogue row or a place in the first-run count.
+ * OpenAI removes every speech model on 2027-01-06 (owner's decision 14/12). */
+export const RETIRED_PROVIDERS: readonly { id: string; label: string }[] = [
+  { id: "openai", label: "OpenAI" },
+];
+
+/** A provider's display name, offered or retired. */
+export function providerLabel(id: string | null): string | undefined {
+  return [...PROVIDERS, ...RETIRED_PROVIDERS].find((provider) => provider.id === id)?.label;
+}
 
 /** Which provider a voice belongs to, or null for the model on this Mac. */
 export function providerOf(voiceId: string): string | null {
   if (!isPaidVoice(voiceId)) return null;
   const name = voiceId.split(":")[0];
-  return PROVIDERS.some((provider) => provider.id === name) ? name : null;
+  return [...PROVIDERS, ...RETIRED_PROVIDERS].some((provider) => provider.id === name)
+    ? name
+    : null;
 }
