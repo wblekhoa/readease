@@ -124,8 +124,13 @@ class EstimateTests(unittest.TestCase):
             server.chosen_model("elevenlabs", {"elevenlabs_model": "eleven_v4"}),
             "eleven_v4",
         )
-        # Not the default: it doubles the cost of every reading already set up.
-        self.assertEqual(server.chosen_model("elevenlabs", {}), "eleven_v4_turbo")
+        # The default since 14/12 (owner: the best voice, not the cheaper).
+        self.assertEqual(server.chosen_model("elevenlabs", {}), "eleven_v4")
+        # Turbo stays on offer and priced, so voices saved with it still read.
+        self.assertEqual(
+            server.chosen_model("elevenlabs", {"elevenlabs_model": "eleven_v4_turbo"}),
+            "eleven_v4_turbo",
+        )
 
     def test_a_token_billed_voice_offers_no_unit_count_to_print(self) -> None:
         # OpenAI bills tokens of GENERATED AUDIO. Handing back the character

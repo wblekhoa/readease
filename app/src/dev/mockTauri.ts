@@ -600,7 +600,7 @@ const MODELS = [
 
 const DEFAULT_MODEL: Record<string, string> = {
   openai: "gpt-4o-mini-tts",
-  elevenlabs: "eleven_v4_turbo",
+  elevenlabs: "eleven_v4",
 };
 
 function chosenModel(provider: string): string {

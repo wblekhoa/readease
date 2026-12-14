@@ -233,11 +233,13 @@ DEFAULT_MODEL_FOR_PROVIDER = {
     # model" [fetched 2026-09-10]. It replaced tts-1/tts-1-hd outright rather
     # than joining them - see `pricing.py` for what that cost in exactness.
     "openai": "gpt-4o-mini-tts",
-    # Names Vietnamese and costs what Flash costs, half of v3 [fetched
-    # 2026-10-07]; chosen 07/10 because Flash put Vietnamese tones wrong.
-    # A default that cannot say the language this app exists for is not a
-    # default. Flash stays priced so voices saved with it still read.
-    "elevenlabs": "eleven_v4_turbo",
+    # ElevenLabs' audiobook model, which names Vietnamese [fetched
+    # 2026-12-14]. Owner, 14/12: the best voice is the default, not the
+    # cheaper one ("không đặt mô hình free làm mặc định"). Twice v4 Turbo's
+    # price and not real-time; Turbo (the default 07/10-14/12, chosen then
+    # because Flash put Vietnamese tones wrong) and Flash stay priced, so
+    # voices saved with them still read at what they cost.
+    "elevenlabs": "eleven_v4",
 }
 
 

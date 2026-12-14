@@ -587,7 +587,7 @@ class CatalogueTests(unittest.TestCase):
         # ONE model, not every model: the catalogue used to emit models x
         # voices, the same names twice at two prices. The model is a setting;
         # the id still carries it, so the price is still readable off the id.
-        self.assertEqual({voice["model"] for voice in paid}, {"eleven_v4_turbo"})
+        self.assertEqual({voice["model"] for voice in paid}, {"eleven_v4"})
 
     def test_changing_the_model_changes_which_voices_are_offered(self) -> None:
         # ElevenLabs' own `voices()` asks the account, which no test may do, so the provider is stood in for - the setting-to-id path
@@ -612,14 +612,14 @@ class CatalogueTests(unittest.TestCase):
             if provider == "elevenlabs" else None
         )
         try:
-            cheap = self._voices({"elevenlabs_api_key": KEY})
-            dear = self._voices(
-                {"elevenlabs_api_key": KEY, "elevenlabs_model": "eleven_v3"}
+            cheap = self._voices(
+                {"elevenlabs_api_key": KEY, "elevenlabs_model": "eleven_v4_turbo"}
             )
+            dear = self._voices({"elevenlabs_api_key": KEY})
         finally:
             server._external_provider = original
 
-        self.assertEqual({v["model"] for v in dear if v["paid"]}, {"eleven_v3"})
+        self.assertEqual({v["model"] for v in dear if v["paid"]}, {"eleven_v4"})
         self.assertEqual(
             {v["model"] for v in cheap if v["paid"]}, {"eleven_v4_turbo"}
         )
@@ -640,7 +640,7 @@ class CatalogueTests(unittest.TestCase):
         voices = self._voices_from(
             {"elevenlabs_api_key": KEY, "elevenlabs_model": "eleven_v9_imaginary"}
         )
-        self.assertEqual({v["model"] for v in voices if v["paid"]}, {"eleven_v4_turbo"})
+        self.assertEqual({v["model"] for v in voices if v["paid"]}, {"eleven_v4"})
 
     def test_a_retired_provider_lists_nothing_even_with_its_key(self) -> None:
         # OpenAI turns off every speech model on 2027-01-06 and the app
