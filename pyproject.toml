@@ -24,6 +24,10 @@ dependencies = [
   # Already in the bundle by way of huggingface_hub; named because the
   # English lexicon download uses it directly.
   "requests>=2.32,<3",
+  # Already in the bundle by way of gradio; named because cover import
+  # (`importers/covers.py`) opens images with it directly. The floor is
+  # the first release past the 2026 security advisories.
+  "pillow>=13,<14",
 ]
 
 
