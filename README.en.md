@@ -4,7 +4,7 @@
 
 ReadEase is a local-first macOS app that reads your **EPUB, PDF, Word, Markdown and text files** (text-based PDFs, reflowable EPUBs, .docx/.doc, RTF, ODT, HTML, TXT) and pasted text aloud with the Vietnamese VieNeu-TTS voice - and, optionally, the English Kokoro voice. By default it requires **no API key**, sends no document content anywhere and works offline after the first voice-model setup. It opens only the files you bring to it.
 
-> **One exception, and you have to switch it on:** ReadEase can read with a paid **OpenAI or ElevenLabs** voice on your own key. When you do, the passage being read goes straight from your Mac to that provider — through no ReadEase server, because there is none. No title, progress, notes or anything identifying you is sent. These voices bill by the character; the figure is shown **in the read button before you press it**, and you can cap both how much one press may read and what a session may spend. Leave it off and nothing leaves the Mac. Details: [PRIVACY.md](PRIVACY.md).
+> **One exception, and you have to switch it on:** ReadEase can read with a paid **ElevenLabs** voice on your own key. When you do, the passage being read goes straight from your Mac to that provider — through no ReadEase server, because there is none. No title, progress, notes or anything identifying you is sent. These voices bill by the character; the figure is shown **in the read button before you press it**, and you can cap both how much one press may read and what a session may spend. Leave it off and nothing leaves the Mac. Details: [PRIVACY.md](PRIVACY.md).
 
 > [Đọc tài liệu tiếng Việt](README.md) · [Full English installation guide](INSTALL.en.md) · **Website:** [wblekhoa.github.io/readease/en](https://wblekhoa.github.io/readease/en/)
 
@@ -21,9 +21,9 @@ ReadEase is a local-first macOS app that reads your **EPUB, PDF, Word, Markdown 
 
 ## Download ReadEase
 
-### [⬇️ Download ReadEase 0.1.27 for Apple Silicon Macs - 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.dmg)
+### [⬇️ Download ReadEase 0.1.28 for Apple Silicon Macs - 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.dmg)
 
-One click downloads the `.dmg`. Open it and **drag `ReadEase.app` into Applications** right there. No Terminal, no tools to install. Prefer a `.zip`? [Here](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) (117 MB) - unzip and drag the same way. From this version the app tells you when a newer one exists (ReadEase menu › Check for Updates…). Other versions and release notes: [Releases](https://github.com/wblekhoa/readease/releases).
+One click downloads the `.dmg`. Open it and **drag `ReadEase.app` into Applications** right there. No Terminal, no tools to install. Prefer a `.zip`? [Here](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) (117 MB) - unzip and drag the same way. From this version the app tells you when a newer one exists (ReadEase menu › Check for Updates…). Other versions and release notes: [Releases](https://github.com/wblekhoa/readease/releases).
 
 ### Pick by what you want to do
 
@@ -31,11 +31,11 @@ There is **one** app; the voices are chosen inside it, and the app **downloads o
 
 | You want to | Get | Total | Where |
 | --- | --- | --- | --- |
-| Read **Vietnamese**, small | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + Vietnamese voice *Standard* | 117 MB + 330 MB | First screen "Choose how to read, to begin" → Vietnamese → **Download and use** on the *Standard · 330 MB* row |
-| Read **Vietnamese**, best quality | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + Vietnamese voice *Highest* | 117 MB + 625 MB | Same screen → **Download and use** on the *Highest · 625 MB* row (reads ~11 % slower) |
-| Read **English** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + English voice Kokoro (6 American voices) | 117 MB + 330 MB | First screen (or **Voices & models** on the home screen) → English → **Download** |
-| Read **both languages** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + Vietnamese + English voices | 117 MB + 660-955 MB | Both steps above; any model can be removed later |
-| Use **paid AI voices** (OpenAI / ElevenLabs), no model download | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + your API key | 117 MB | **Voices & models → API voices → Add key**; reads both languages, billed per character |
+| Read **Vietnamese**, small | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + Vietnamese voice *Standard* | 117 MB + 330 MB | First screen "Choose how to read, to begin" → Vietnamese → **Download and use** on the *Standard · 330 MB* row |
+| Read **Vietnamese**, best quality | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + Vietnamese voice *Highest* | 117 MB + 625 MB | Same screen → **Download and use** on the *Highest · 625 MB* row (reads ~11 % slower) |
+| Read **English** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + English voice Kokoro (6 American voices) | 117 MB + 330 MB | First screen (or **Voices & models** on the home screen) → English → **Download** |
+| Read **both languages** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + Vietnamese + English voices | 117 MB + 660-955 MB | Both steps above; any model can be removed later |
+| Use **paid AI voices** (ElevenLabs), no model download | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + your API key | 117 MB | **Voices & models → API voices → Add key**; reads both languages, billed per character |
 
 > [!NOTE]
 > Releases are signed with an Apple Developer ID certificate and notarized by Apple, so the app opens like any other. Full guide, including the older 0.1.0/0.1.1 builds that macOS blocks: [INSTALL.en.md](INSTALL.en.md).

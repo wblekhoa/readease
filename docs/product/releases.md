@@ -4,8 +4,8 @@ type: release
 product: readease
 title: "ReadEase — Releases"
 status: active
-updated: 2026-11-04
-summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.27, newest first."
+updated: 2026-12-14
+summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.28, newest first."
 tags: [area/release, area/updater, surface/macos]
 relations:
   presentedBy: [website:/projects/readease]
@@ -16,6 +16,18 @@ Source of truth for details: `CHANGELOG.md` (repo root) and `gh release list -R 
 here; REQ-IDs were introduced on 2026-10-10, so only releases whose shipped behaviour maps to a current rule are traced.
 The landing page `wblekhoa.github.io/readease` links the newest release at view time, and the author's portfolio presents the
 product at `website:/projects/readease`.
+
+## v0.1.28 · 2026-12-14
+- **What changed for users**:
+  - Local voices read on into the next chapter again (#111); only a paid voice stops at the chosen scope.
+  - ElevenLabs v4 (`eleven_v4`) added and made the ElevenLabs default (#116); the app default stays the on-device voice.
+  - OpenAI voices retired ahead of OpenAI's 2027-01-06 TTS shutdown (#116): `openai:*` ids are refused with `provider_retired` before any text leaves the Mac.
+  - Step arrows, separators, figure numbers, times, symbols and units read naturally in both voices; quote-box titles read apart and multi-paragraph quotes split into blocks, for books imported again (#115).
+  - Security updates to bundled dependencies (#114).
+- **REQ-IDs shipped**: see the merged PRs #111, #114, #115, #116.
+- **Verification**: CI (`app`, `engine` on macos-26) green on each PR head before merge.
+- **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.
+- **Shown in**: CHANGELOG.md; GitHub release notes.
 
 ## v0.1.27 · 2026-11-04
 - **What changed for users**:

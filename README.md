@@ -4,7 +4,7 @@
 
 Ứng dụng macOS đọc thành tiếng các tệp **EPUB, PDF, Word, Markdown, TXT…** cùng văn bản dán vào, bằng giọng tiếng Việt **VieNeu-TTS chạy cục bộ** (và giọng tiếng Anh Kokoro, tuỳ chọn). Mặc định ReadEase không cần API key, không gửi nội dung tài liệu đi đâu cả và đọc được offline sau khi chuẩn bị giọng lần đầu. Tài liệu là của bạn — ReadEase chỉ mở những tệp bạn tự đưa vào.
 
-> **Một ngoại lệ, và bạn phải tự bật:** ReadEase đọc được bằng **giọng AI trả phí của OpenAI hoặc ElevenLabs**, bằng khoá của chính bạn. Khi dùng, đoạn văn sắp đọc sẽ được gửi thẳng từ máy bạn tới nhà cung cấp đó — không qua máy chủ nào của ReadEase, vì không có máy chủ nào cả. Không gửi tên tài liệu, tiến độ, ghi chú hay bất cứ thứ gì nhận dạng bạn. Giá tính theo ký tự và **hiện sẵn trong nút đọc trước khi bấm**; bạn đặt được trần cho cả phạm vi đọc lẫn số tiền mỗi phiên. Không bật thì không có gì rời khỏi máy. Chi tiết: [PRIVACY.md](PRIVACY.md).
+> **Một ngoại lệ, và bạn phải tự bật:** ReadEase đọc được bằng **giọng AI trả phí của ElevenLabs**, bằng khoá của chính bạn. Khi dùng, đoạn văn sắp đọc sẽ được gửi thẳng từ máy bạn tới nhà cung cấp đó — không qua máy chủ nào của ReadEase, vì không có máy chủ nào cả. Không gửi tên tài liệu, tiến độ, ghi chú hay bất cứ thứ gì nhận dạng bạn. Giá tính theo ký tự và **hiện sẵn trong nút đọc trước khi bấm**; bạn đặt được trần cho cả phạm vi đọc lẫn số tiền mỗi phiên. Không bật thì không có gì rời khỏi máy. Chi tiết: [PRIVACY.md](PRIVACY.md).
 
 > **English documentation:** [README.en.md](README.en.md) · **Trang giới thiệu:** [wblekhoa.github.io/readease](https://wblekhoa.github.io/readease/)
 
@@ -21,9 +21,9 @@
 
 ## Tải và cài ngay
 
-### [⬇️ Tải ReadEase 0.1.27 cho Mac Apple Silicon — 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.dmg)
+### [⬇️ Tải ReadEase 0.1.28 cho Mac Apple Silicon — 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.dmg)
 
-Bấm là tải ngay file `.dmg`. Mở nó, rồi **kéo `ReadEase.app` vào thư mục Applications** ngay trong cửa sổ đó. Không cần Terminal, không cần cài công cụ gì. Thích file `.zip` hơn thì có [bản zip](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) (117 MB) — giải nén rồi kéo tương tự. Từ bản này app tự báo khi có bản mới (menu ReadEase › Kiểm tra bản mới…). Các bản khác và ghi chú phát hành: [trang Releases](https://github.com/wblekhoa/readease/releases).
+Bấm là tải ngay file `.dmg`. Mở nó, rồi **kéo `ReadEase.app` vào thư mục Applications** ngay trong cửa sổ đó. Không cần Terminal, không cần cài công cụ gì. Thích file `.zip` hơn thì có [bản zip](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) (117 MB) — giải nén rồi kéo tương tự. Từ bản này app tự báo khi có bản mới (menu ReadEase › Kiểm tra bản mới…). Các bản khác và ghi chú phát hành: [trang Releases](https://github.com/wblekhoa/readease/releases).
 
 ### Chọn theo mục tiêu của bạn
 
@@ -31,11 +31,11 @@ Chỉ có **một** bản app; giọng đọc thì bạn chọn ngay trong app v
 
 | Bạn muốn | Tải gì | Tổng | Lấy ở đâu |
 | --- | --- | --- | --- |
-| Đọc **tiếng Việt**, gọn nhẹ | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + giọng Việt *Tiêu chuẩn* | 117 MB + 330 MB | Màn đầu tiên "Chọn cách đọc để bắt đầu" → Tiếng Việt → **Tải và dùng** ở dòng *Tiêu chuẩn · 330 MB* |
-| Đọc **tiếng Việt**, chất lượng cao nhất | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + giọng Việt *Cao nhất* | 117 MB + 625 MB | Cùng màn đó → **Tải và dùng** ở dòng *Cao nhất · 625 MB* (đọc chậm hơn ~11 %) |
-| Đọc **tiếng Anh** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + giọng Anh Kokoro (6 giọng Mỹ) | 117 MB + 330 MB | Màn đầu tiên (hoặc **Giọng đọc & mô hình** trên trang chủ) → Tiếng Anh → **Tải về** |
-| Đọc **cả hai thứ tiếng** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + giọng Việt + giọng Anh | 117 MB + 660–955 MB | Hai bước trên; tải bản nào cũng xoá được sau |
-| Dùng **giọng AI trả phí** (OpenAI / ElevenLabs), không tải mô hình | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.27/ReadEase-0.1.27-arm64.zip) + khoá API của bạn | 117 MB | **Giọng đọc & mô hình → Giọng API → Thêm khoá**; đọc được cả hai thứ tiếng, tính phí theo ký tự |
+| Đọc **tiếng Việt**, gọn nhẹ | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + giọng Việt *Tiêu chuẩn* | 117 MB + 330 MB | Màn đầu tiên "Chọn cách đọc để bắt đầu" → Tiếng Việt → **Tải và dùng** ở dòng *Tiêu chuẩn · 330 MB* |
+| Đọc **tiếng Việt**, chất lượng cao nhất | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + giọng Việt *Cao nhất* | 117 MB + 625 MB | Cùng màn đó → **Tải và dùng** ở dòng *Cao nhất · 625 MB* (đọc chậm hơn ~11 %) |
+| Đọc **tiếng Anh** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + giọng Anh Kokoro (6 giọng Mỹ) | 117 MB + 330 MB | Màn đầu tiên (hoặc **Giọng đọc & mô hình** trên trang chủ) → Tiếng Anh → **Tải về** |
+| Đọc **cả hai thứ tiếng** | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + giọng Việt + giọng Anh | 117 MB + 660–955 MB | Hai bước trên; tải bản nào cũng xoá được sau |
+| Dùng **giọng AI trả phí** (ElevenLabs), không tải mô hình | [App](https://github.com/wblekhoa/readease/releases/download/v0.1.28/ReadEase-0.1.28-arm64.zip) + khoá API của bạn | 117 MB | **Giọng đọc & mô hình → Giọng API → Thêm khoá**; đọc được cả hai thứ tiếng, tính phí theo ký tự |
 
 > [!NOTE]
 > Bản phát hành được ký bằng chứng chỉ Apple Developer ID và đã qua notarize của Apple, nên mở như mọi app khác. Hướng dẫn đầy đủ (kể cả cho bản cũ 0.1.0/0.1.1 bị macOS chặn) ở [INSTALL.md](INSTALL.md).
@@ -169,7 +169,7 @@ Model VieNeu, codec MOSS và các dependency giữ giấy phép riêng của nh�
 
 ReadEase — Thư Âm is a local-first macOS app that reads your **EPUB, PDF, Word, Markdown and text files** and pasted text aloud with the Vietnamese VieNeu-TTS voice (and, optionally, the English Kokoro voice). It opens only the files you bring to it. By default it requires no API key and works offline after the first voice-model setup.
 
-> **One exception, and you have to switch it on:** ReadEase can read with a paid **OpenAI or ElevenLabs** voice on your own key. When you do, the passage being read goes straight from your Mac to that provider — through no ReadEase server, because there is none. No title, progress, notes or anything identifying you is sent. These voices bill by the character; the figure is shown **in the read button before you press it**, and you can cap both how much one press may read and what a session may spend. Leave it off and nothing leaves the Mac. Details: [PRIVACY.md](PRIVACY.md).
+> **One exception, and you have to switch it on:** ReadEase can read with a paid **ElevenLabs** voice on your own key. When you do, the passage being read goes straight from your Mac to that provider — through no ReadEase server, because there is none. No title, progress, notes or anything identifying you is sent. These voices bill by the character; the figure is shown **in the read button before you press it**, and you can cap both how much one press may read and what a session may spend. Leave it off and nothing leaves the Mac. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Download and install
 

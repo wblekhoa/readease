@@ -4,6 +4,35 @@ Notable changes to ReadEase — Thư Âm. Versions follow the app's own version;
 each Release names the exact commit it was built from in `CFBundleVersion`
 (`<version>+<git sha>`).
 
+## 0.1.28
+
+- A voice on this Mac reads on into the next chapter again, instead of
+  stopping at the end of each one. Only a paid voice stops where the
+  scope you chose ends.
+- Paid voices: ElevenLabs v4, their audiobook model with Vietnamese, is
+  offered and is the default ElevenLabs model. A voice saved with v4
+  Turbo or Flash keeps its model and its price. The app's default voice
+  is still the one on this Mac.
+- OpenAI voices are gone. OpenAI switches the speech models ReadEase used
+  off on 6 January 2027, with no replacement that reads a page. A saved
+  OpenAI voice no longer reads and sends nothing; the reader asks you to
+  pick an ElevenLabs voice or a voice on this Mac. A saved key can still
+  be deleted.
+- Clearer reading of structure and symbols, in both languages: step
+  arrows and breadcrumbs ("Khám phá > Xác định", "A → B") read as "tới" /
+  "to" instead of "lớn hơn"; list separators (| • ·) are a short pause;
+  figure numbers read as numbers ("Hình 2.8", "Bảng 1.10"); times and
+  ranges ("9:00–17:00"), star ratings, ⌘/Ctrl, minus signs, "2x",
+  "1920×1080", "~30" and hashtags read naturally; the English voice reads
+  units, degrees, email addresses and comparisons as words and drops
+  stray symbols and emoji instead of inventing a word for them.
+- A quote box's capitalised title is read apart from its text, and a
+  quote of several paragraphs becomes several quote blocks. **Books
+  already in the Library need to be imported again** to get the split.
+  The text on the page does not change.
+- Dependencies with published security fixes are updated (Pillow 13,
+  certifi, brotli, msgpack, filelock, rustls, cookie, vite).
+
 ## 0.1.27
 
 - The window no longer opens bigger than the screen. On a desk with a
