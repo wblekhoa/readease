@@ -343,6 +343,8 @@ class ClauseMarkTests(unittest.TestCase):
             "Biết x > y thì sao?",
             "Giá > 100 nghìn.",
             "Dãy 1 > 2 > 3 sai.",
+            "Giá > 100 nghìn và nặng > 20 kg.",
+            "Điểm >= 100 và tổng >= 200.",
             "Tháng 1 → 3 rất lạnh.",
             "Tốc độ 60 km/h, chiếm 1/2.",
             "Anh nói «Xin chào» rồi đi.",
@@ -357,6 +359,14 @@ class ClauseMarkTests(unittest.TestCase):
             ("A price > 100 dollars.", "A price greater than 100 dollars."),
             ("When a <= b.", "When a less than or equal to b."),
             ("Use <b> for bold.", "Use <b> for bold."),
+            (
+                "A price > 100 dollars and weight > 20 kg.",
+                "A price greater than 100 dollars and weight greater than 20 kg.",
+            ),
+            ("score >= 100 and total >= 200.", "score greater than or equal to 100 and total greater than or equal to 200."),
+            # An arrow between numbers is a mapping, not "greater than".
+            ("The mapping is 1 -> 2.", "The mapping is 1 -> 2."),
+            ("Then 3 => 4.", "Then 3 => 4."),
         ):
             with self.subTest(written=written):
                 self.assertEqual(speakable_text(written, language="en"), said)

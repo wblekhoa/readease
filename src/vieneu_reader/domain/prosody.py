@@ -446,7 +446,8 @@ def speak_attached_dashes(text: str) -> str:
 _STEP_ARROW = r"-{1,2}>|={1,2}>|[→⟶⟹➔➜➝➞➡⮕⇨⇾▸▶►]"
 _STEP_SEPARATOR = re.compile(
     rf"(?P<arrow>\s*(?:{_STEP_ARROW})\s*|\s+[»›]\s+)"
-    r"|(?P<gt>\s*>{1,2}\s*)"
+    # Not the ">" of ">=", "<>", "->" or "=>": those are comparisons or arrows.
+    r"|(?P<gt>\s*(?<![-=<>])>{1,2}(?![=>])\s*)"
     # Only as spaced separators: "«Chào»", "km/h", "a|b" and the middle dot
     # of "kg·m" stay what they are.
     r"|(?P<list>\s+[|•·/]\s+)"
@@ -498,10 +499,10 @@ def speak_step_separators(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) ->
             )
             if _is_word(previous) and _is_word(following):
                 replacement = step
-            elif chained and _STEP_WORD.search(before) and _STEP_WORD.search(after) and not (
-                previous.isdigit() and following.isdigit()
-            ):
+            elif chained and _STEP_WORD.search(before) and _is_word(following):
                 # "Bước 1 > Bước 2 > Bước 3": a step is not always one word.
+                # A number after the sign is still a comparison, chained or
+                # not: "giá > 100 nghìn và nặng > 20 kg".
                 replacement = step
         elif previous and following and not (previous[-1].isdigit() and following[0].isdigit()):
             # "Tháng 1 → 3" is a range the SDK reads "đến"; it stays.
@@ -614,7 +615,8 @@ _EN_COMPARISON_WORDS = {
     "<=": "less than or equal to", "≤": "less than or equal to",
     ">": "greater than", "<": "less than", "≠": "not equal to", "!=": "not equal to",
 }
-_EN_COMPARISON = re.compile(r"\s*(>=|<=|!=|[≥≤≠<>])\s*")
+# Not the ">" of an arrow ("1 -> 2", "=>"), which is a mapping, not "greater".
+_EN_COMPARISON = re.compile(r"\s*(?<![-=<>])(>=|<=|!=|[≥≤≠<>])(?![>=])\s*")
 _EN_OPERAND_BEFORE = re.compile(r"(?:\d|(?<!\w)[A-Za-z])$")
 _EN_OPERAND_AFTER = re.compile(r"^(?:[-−]?\d|[A-Za-z](?![\w<>]))")
 _NUMBER_AFTER = re.compile(r"^[-−]?\d")
