@@ -61,6 +61,44 @@ class EpubImportTests(unittest.TestCase):
             ["block", "block", "split", "block", "block", "block", "block"],
         )
 
+    def test_a_quote_of_several_paragraphs_is_read_as_several_quote_blocks(self):
+        # Flattened, the boxed note's title ran into its first sentence
+        # with no rest (owner, 14/12). A one-block quote stays one block.
+        chapter = """<html xmlns="http://www.w3.org/1999/xhtml"><body>
+        <h1>Một</h1>
+        <blockquote><p class="title">LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX</p>
+        <p><em>Nếu muốn đọc thêm, hãy xem Hình 2.8.</em></p></blockquote>
+        <p>Đoạn sau hình.</p>
+        <div><img src="images/diagram.png" alt="Kệ sách"/></div>
+        <blockquote>Lời trích dẫn xưa.</blockquote>
+        <blockquote><p>Có chữ <em>rời</em></p> lẫn giữa <p>hai đoạn.</p></blockquote>
+        </body></html>"""
+        path = make_epub(
+            self.root,
+            spine=("chapter-1",),
+            chapter_overrides={"chapter-1": chapter},
+            image_entries={"images/diagram.png": (make_png(320, 200), "image/png")},
+        )
+
+        book = import_epub(path)
+        segments = book.chapters[0].segments
+
+        self.assertEqual(
+            [(segment.kind, segment.text) for segment in segments],
+            [
+                ("heading", "Một"),
+                ("quote", "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX"),
+                ("quote", "Nếu muốn đọc thêm, hãy xem Hình 2.8."),
+                ("paragraph", "Đoạn sau hình."),
+                ("quote", "Lời trích dẫn xưa."),
+                ("quote", "Có chữ rời lẫn giữa hai đoạn."),
+            ],
+        )
+        # The presentation walks the same blocks: the picture still belongs
+        # to the paragraph before it.
+        figure, = load_epub_presentation(path, book).chapters[0].figures
+        self.assertEqual(figure.anchor_segment_id, segments[3].id)
+
     def test_import_follows_spine_and_excludes_nonreading_content(self):
         path = make_epub(self.root, spine=("chapter-2", "chapter-1"))
 

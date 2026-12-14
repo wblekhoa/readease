@@ -217,6 +217,14 @@ UNTRANSLATED_BY_DESIGN: frozenset[tuple[str, str]] = frozenset(
             r"figure|fig\.|table|section|chapter|appendix|example|equation)"
             r"(?P<gap>\s+)(?P<number>\d{1,3}(?:\.\d{1,3})+)(?![\d.]\d|,\d)",
         ),
+        # What the Vietnamese voice says for a symbol it has no word for
+        # (audit 14/12): "~30" after none of these words is "khoảng 30",
+        # "2x" "2 lần", "1920×1080" "nhân", "★★★★☆" "4 trên 5 sao", and a
+        # full hour "9:00" "9 giờ". Spoken, never shown.
+        *(("domain/prosody.py", word) for word in (
+            "chừng", "cỡ", "gần", "tầm", "xấp xỉ", "độ", " lần", " nhân ",
+            "{n} trên {total} sao", r"\1 giờ",
+        )),
         # The content-pattern detectors: a translator's image annotation and
         # a prose reference to a numbered figure. Matcher data for book text.
         (

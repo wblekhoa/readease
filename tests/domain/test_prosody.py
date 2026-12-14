@@ -361,7 +361,7 @@ class ClauseMarkTests(unittest.TestCase):
             ("Use <b> for bold.", "Use <b> for bold."),
             (
                 "A price > 100 dollars and weight > 20 kg.",
-                "A price greater than 100 dollars and weight greater than 20 kg.",
+                "A price greater than 100 dollars and weight greater than 20 kilograms.",
             ),
             ("score >= 100 and total >= 200.", "score greater than or equal to 100 and total greater than or equal to 200."),
             # An arrow between numbers is a mapping, not "greater than".
@@ -402,6 +402,48 @@ class ClauseMarkTests(unittest.TestCase):
         # A shouted run inside a sentence, or with nothing after it, gets no stop.
         self.assertEqual(speakable_text("CHƯƠNG MỘT", "heading", "vi"), "Chương một.")
         self.assertEqual(speakable_text("Đọc CHẬM LẠI Nhé.", language="vi"), "Đọc chậm lại Nhé.")
+
+    def test_symbols_neither_voice_has_a_word_for(self):
+        # Audit 14/12: dropped by sea-g2p, invented words in Kokoro's G2P.
+        for written, vi, en in (
+            ("Đánh giá ★★★★☆ nhé.", "Đánh giá 4 trên 5 sao nhé.", "Đánh giá 4 out of 5 stars nhé."),
+            ("✓ Đã xong ✗ Chưa xong", "Đã xong, Chưa xong", "Đã xong, Chưa xong"),
+            ("Nhấn ⌘C hoặc Cmd + V.", "Nhấn Command C hoặc Command + V.", "Nhấn Command C hoặc Command + V."),
+            ("Nhiệt độ −5 độ.", "Nhiệt độ -5 độ.", "Nhiệt độ minus 5 độ."),
+            ("Nhanh gấp 2x.", "Nhanh gấp 2 lần.", "Nhanh gấp 2 times."),
+            ("Màn hình 1920×1080.", "Màn hình 1920 nhân 1080.", "Màn hình 1920 by 1080."),
+            ("Gắn thẻ #UX nhé.", "Gắn thẻ hashtag UX nhé.", "Gắn thẻ hashtag UX nhé."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="vi"), vi)
+                self.assertEqual(speakable_text(written, language="en"), en)
+        self.assertEqual(speakable_text("Mất khoảng ~30 phút.", language="vi"), "Mất khoảng 30 phút.")
+        self.assertEqual(speakable_text("Mất ~30 phút.", language="vi"), "Mất khoảng 30 phút.")
+        self.assertEqual(speakable_text("It takes ~30 minutes.", language="en"), "It takes about 30 minutes.")
+        self.assertEqual(speakable_text("→ Bước tiếp theo", language="vi"), "Bước tiếp theo")
+
+    def test_clock_ranges_and_full_hours(self):
+        self.assertEqual(speakable_text("Mở cửa 9:00–17:30.", language="vi"), "Mở cửa 9 giờ đến 17:30.")
+        self.assertEqual(speakable_text("Họp lúc 14:00.", language="vi"), "Họp lúc 14 giờ.")
+        self.assertEqual(speakable_text("Open 9:00–17:00.", language="en"), "Open 9 o'clock to 17 o'clock.")
+
+    def test_english_units_degrees_and_addresses(self):
+        for written, said in (
+            ("It was 25°C.", "It was 25 degrees Celsius."),
+            ("A 50m² room, 3km away.", "A 50 square meters room, 3 kilometers away."),
+            ("Speed 100km/h.", "Speed 100 kilometers per hour."),
+            ("Just 1 kg.", "Just 1 kilogram."),
+            ("A 16 GB drive.", "A 16 gigabytes drive."),
+            # Built in pieces so the public-release audit sees no address here.
+            ("Mail hello" + "@" + "example.com today.", "Mail hello at example dot com today."),
+            ("Follow @readease now.", "Follow at readease now."),
+            ("Fancy™ 🎉 stuff.", "Fancy stuff."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="en"), said)
+
+    def test_a_row_of_acronyms_in_vietnamese_keeps_its_capitals(self):
+        self.assertEqual(speakable_text("Từ khoá: UX; UI; HCI.", language="vi"), "Từ khoá: UX; UI; HCI.")
 
     def test_preformatted_code_keeps_its_arrows(self):
         code = "a -> b -> c"
@@ -568,7 +610,9 @@ class OrdinalMarkTests(unittest.TestCase):
     def test_a_hash_that_is_not_an_ordinal_is_left_alone(self) -> None:
         from vieneu_reader.domain.prosody import speakable_text
 
-        self.assertEqual(speakable_text("Tìm #hashtag trên mạng."), "Tìm #hashtag trên mạng.")
+        # A hashtag is said "hashtag" (audit 14/12), never "thăng".
+        self.assertEqual(speakable_text("Tìm #hashtag trên mạng."), "Tìm hashtag trên mạng.")
+        self.assertEqual(speakable_text("Gắn thẻ #UX nhé."), "Gắn thẻ hashtag UX nhé.")
         self.assertEqual(speakable_text("Viết bằng C# nhé."), "Viết bằng C# nhé.")
         self.assertEqual(speakable_text("Mã ##12 nội bộ."), "Mã ##12 nội bộ.")
 

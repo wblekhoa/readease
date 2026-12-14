@@ -293,6 +293,39 @@ def _visible_inner_text(element: ElementTree.Element) -> str:
     return normalize_paragraph(" ".join(pieces))
 
 
+_QUOTE_PARTS = frozenset({"p", "div", "h1", "h2", "h3", "h4", "h5", "h6"})
+_NESTED_BLOCKS = _READING_TAGS | {"div", "ul", "ol", "table", "img", "figure", "section"}
+
+
+def _quote_parts(element: ElementTree.Element) -> list[ElementTree.Element] | None:
+    """The paragraphs of a `<blockquote>` that holds several, each read as a
+    quote block of its own; None for a quote that is one block.
+
+    Flattened into one block, a boxed note's title ran into its first
+    sentence with no rest at all - "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX Nếu muốn
+    đọc thêm…" (owner, 14/12) - and two paragraphs without a closing stop
+    read as one sentence. Only a simple quote is split: paragraphs (or a
+    title) side by side, no words loose between them, nothing nested. Any
+    other shape stays one block, as before. `epub_presentation` walks the
+    same parts, so its events still line up with these segments.
+    """
+
+    children = [
+        child for child in element
+        if _local_name(child.tag) not in _IGNORED_TAGS and not _is_hidden(child)
+    ]
+    if len(children) < 2:
+        return None
+    if (element.text or "").strip() or any((child.tail or "").strip() for child in element):
+        return None
+    for child in children:
+        if _local_name(child.tag) not in _QUOTE_PARTS:
+            return None
+        if any(_local_name(node.tag) in _NESTED_BLOCKS for node in child.iter() if node is not child):
+            return None
+    return children
+
+
 def _reading_blocks(root: ElementTree.Element) -> Iterator[tuple[str, str]]:
     def normalized_block(tag: str, text: str | None) -> tuple[str, str] | None:
         normalized = normalize_paragraph(text or "")
@@ -303,6 +336,12 @@ def _reading_blocks(root: ElementTree.Element) -> Iterator[tuple[str, str]]:
     def visit(element: ElementTree.Element) -> Iterator[tuple[str, str]]:
         tag = _local_name(element.tag)
         if tag in _IGNORED_TAGS or _is_hidden(element):
+            return
+        if tag == "blockquote" and (parts := _quote_parts(element)) is not None:
+            for part in parts:
+                text = _visible_inner_text(part)
+                if text:
+                    yield tag, text
             return
         if tag in _READING_TAGS:
             text = _visible_inner_text(element)

@@ -43,6 +43,7 @@ from .epub import (
     _local_name,
     _parse_xml,
     _preflight_archive,
+    _quote_parts,
     _read_member,
     _resolve_href,
     _safe_member_name,
@@ -316,6 +317,39 @@ def _chapter_events(
             else:
                 yield from images_within(child, classes)
 
+    def read_block(
+        element: ElementTree.Element,
+        tag: str,
+        ancestor_classes: frozenset[str],
+        marker: tuple[str, str] | None,
+        container: ElementTree.Element | None = None,
+    ) -> None:
+        text = _visible_inner_text(element)
+        inner = [
+            found for found in (element_id(node) for node in element.iter() if node is not element)
+            if found
+        ]
+        if text:
+            events.append(_TextEvent(
+                text,
+                id(element) in spoken_blocks or (container is not None and id(container) in spoken_blocks),
+                anchors=tuple(waiting + inner),
+                marker=(
+                    marker
+                    if tag == "li" and marker and not _TYPED_MARKER.match(text)
+                    else None
+                ),
+                after_break=take_break(),
+                linked=(
+                    content_member is not None
+                    and _linked_share(element, content_member) >= 0.5
+                ),
+            ))
+            waiting.clear()
+        else:
+            waiting.extend(inner)
+        events.extend(images_within(element, ancestor_classes))
+
     def visit(
         element: ElementTree.Element,
         ancestor_classes: frozenset[str],
@@ -332,30 +366,17 @@ def _chapter_events(
         own = element_id(element)
         if own:
             waiting.append(own)
+        if tag == "blockquote" and (parts := _quote_parts(element)) is not None:
+            # A quote of several paragraphs is several blocks, as `epub`
+            # reads it; the quote's own id goes with its first.
+            for part in parts:
+                part_id = element_id(part)
+                if part_id:
+                    waiting.append(part_id)
+                read_block(part, "p", ancestor_classes, marker, container=element)
+            return
         if tag in _READING_TAGS:
-            text = _visible_inner_text(element)
-            inner = [
-                found for found in (element_id(node) for node in element.iter() if node is not element)
-                if found
-            ]
-            if text:
-                events.append(_TextEvent(
-                    text, id(element) in spoken_blocks, anchors=tuple(waiting + inner),
-                    marker=(
-                        marker
-                        if tag == "li" and marker and not _TYPED_MARKER.match(text)
-                        else None
-                    ),
-                    after_break=take_break(),
-                    linked=(
-                        content_member is not None
-                        and _linked_share(element, content_member) >= 0.5
-                    ),
-                ))
-                waiting.clear()
-            else:
-                waiting.extend(inner)
-            events.extend(images_within(element, ancestor_classes))
+            read_block(element, tag, ancestor_classes, marker)
             return
         normalized = normalize_paragraph(element.text or "")
         if normalized:
