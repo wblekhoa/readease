@@ -1935,10 +1935,10 @@ class ProtocolTests(unittest.TestCase):
             # The caption is read as the book wrote it - split into its
             # sentences like any paragraph - and NOT preceded by "Xem hình".
             self.assertEqual(spoken, [
-                "Đoạn đầu (xem Hình 1.1).",
-                "Hình 1.1.", "Sơ đồ thứ nhất.",
+                "Đoạn đầu (xem Hình 1 chấm 1).",
+                "Hình 1 chấm 1.", "Sơ đồ thứ nhất.",
                 "Đoạn hai.",
-                "Xem hình 1.2.",
+                "Xem hình 1 chấm 2.",
             ])
             positions = [r for r in replies if r.get("event") == "position"]
             self.assertEqual(
@@ -2025,7 +2025,7 @@ class ProtocolTests(unittest.TestCase):
             # Its colon stays inside the sentence (HIG 5.1, 24/09).
             self.assertEqual(spoken, [
                 "Đoạn đầu.",
-                "Hình 1.3.", "Sơ đồ.",
+                "Hình 1 chấm 3.", "Sơ đồ.",
                 "Chú giải ảnh: Sơ đồ cho thấy ba lớp.",
                 "Đoạn sau.",
                 "Xem hình 2.",
