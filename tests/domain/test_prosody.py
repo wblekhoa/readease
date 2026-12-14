@@ -306,45 +306,49 @@ class ClauseMarkTests(unittest.TestCase):
             with self.subTest(written=written):
                 self.assertEqual(speakable_text(written, language="vi"), said)
 
-    def test_step_arrows_and_breadcrumbs_become_commas_in_both_voices(self):
-        # The owner's screenshot (14/12): the SDK read every ">" "lớn hơn".
+    def test_a_step_arrow_is_read_as_going_on_to_the_next_step(self):
+        # The owner's screenshot (14/12): the SDK read every ">" "lớn hơn";
+        # the owner reads it "tới".
+        for written, vi, en in (
+            (
+                "Khung Khám phá > Xác định > Hình thành ý tưởng > Xây dựng > Thiết kế giúp bạn.",
+                "Khung Khám phá tới Xác định tới Hình thành ý tưởng tới Xây dựng tới Thiết kế giúp bạn.",
+                "Khung Khám phá to Xác định to Hình thành ý tưởng to Xây dựng to Thiết kế giúp bạn.",
+            ),
+            ("Cài đặt>Chung>Giới thiệu", "Cài đặt tới Chung tới Giới thiệu.", "Cài đặt to Chung to Giới thiệu."),
+            ("Mở Tệp > Lưu.", "Mở Tệp tới Lưu.", "Mở Tệp to Lưu."),
+            ("Bước 1 > Bước 2 > Bước 3.", "Bước 1 tới Bước 2 tới Bước 3.", "Bước 1 to Bước 2 to Bước 3."),
+            ("Plan -> Do => Act.", "Plan tới Do tới Act.", "Plan to Do to Act."),
+            ("A → B ➜ C ▸ D.", "A tới B tới C tới D.", "A to B to C to D."),
+            ("Hà Nội → Huế.", "Hà Nội tới Huế.", "Hà Nội to Huế."),
+            ("Trang chủ » Tin tức » Thể thao.", "Trang chủ tới Tin tức tới Thể thao.", "Trang chủ to Tin tức to Thể thao."),
+            ("Discover > Define > Build.", "Discover tới Define tới Build.", "Discover to Define to Build."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, "heading", "vi"), vi)
+                self.assertEqual(speakable_text(written, "heading", "en"), en)
+
+    def test_a_list_separator_is_read_as_a_comma(self):
         for language in ("vi", "en"):
             for written, said in (
-                (
-                    "Khung Khám phá > Xác định > Hình thành ý tưởng > Xây dựng > Thiết kế giúp bạn.",
-                    "Khung Khám phá, Xác định, Hình thành ý tưởng, Xây dựng, Thiết kế giúp bạn.",
-                ),
-                ("Discover > Define > Ideate > Build.", "Discover, Define, Ideate, Build."),
-                ("Cài đặt>Chung>Giới thiệu", "Cài đặt, Chung, Giới thiệu."),
-                ("Mở Tệp > Lưu.", "Mở Tệp, Lưu."),
-                ("Bước 1 > Bước 2 > Bước 3.", "Bước 1, Bước 2, Bước 3."),
-                ("Plan -> Do -> Check -> Act.", "Plan, Do, Check, Act."),
-                ("A → B ➜ C.", "A, B, C."),
-                ("Trang chủ » Tin tức » Thể thao.", "Trang chủ, Tin tức, Thể thao."),
                 ("Trang chủ | Tin tức • Thể thao · Bóng đá.", "Trang chủ, Tin tức, Thể thao, Bóng đá."),
                 ("Trang chủ / Tin tức.", "Trang chủ, Tin tức."),
             ):
                 with self.subTest(language=language, written=written):
-                    self.assertEqual(speakable_text(written, "heading", language), said)
+                    self.assertEqual(speakable_text(written, language=language), said)
 
-    def test_a_comparison_or_a_unit_is_not_a_step(self):
+    def test_a_comparison_a_range_or_a_unit_is_not_a_step(self):
         for text in (
             "Ta có 5 > 3 và 2 < 4.",
             "Biết x > y thì sao?",
             "Giá > 100 nghìn.",
             "Dãy 1 > 2 > 3 sai.",
+            "Tháng 1 → 3 rất lạnh.",
             "Tốc độ 60 km/h, chiếm 1/2.",
             "Anh nói «Xin chào» rồi đi.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(speakable_text(text, language="vi"), text)
-
-    def test_a_lone_arrow_between_words_keeps_its_direction(self):
-        self.assertEqual(speakable_text("Hà Nội → Huế.", language="vi"), "Hà Nội → Huế.")
-        # The SDK drops "➜"; "→" it reads "đến".
-        self.assertEqual(speakable_text("Hà Nội ➜ Huế.", language="vi"), "Hà Nội → Huế.")
-        self.assertEqual(speakable_text("London → Paris.", language="en"), "London to Paris.")
-        self.assertEqual(speakable_text("Tháng 1 → 3.", language="vi"), "Tháng 1 → 3.")
 
     def test_the_english_voice_says_a_comparison_in_words(self):
         for written, said in (

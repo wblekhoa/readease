@@ -430,28 +430,30 @@ def speak_attached_dashes(text: str) -> str:
 
 
 # Step and breadcrumb separators: "Khám phá > Xác định > Hình thành ý tưởng",
-# "Tệp › Mở", "Trang chủ | Tin tức", "A → B → C". Measured on sea-g2p 0.9.1
-# (14/12): ">" came out "lớn hơn" at every step, "A -> B -> C" "a sang bê
-# sang xê", and "»", "|", "•", "➜", "▸", "⟶" were dropped with no pause at
-# all, so the steps ran together; "·" was read "nhân". Kokoro's G2P drops all
-# of them, and reads "5 > 3" as "five three". Between words they are read as
-# a comma, the short rest a reader gives a list of steps. A ">" with a number
-# or a one-letter variable beside it ("5 > 3", "x > y", "giá > 100 nghìn") is
-# a comparison and is left to the SDK, which says "lớn hơn"; English says
-# "greater than" in `speak_english_forms`. A lone arrow between two words is
-# a direction ("Hà Nội → Huế") and keeps its word; only a chain of them is a
-# list of steps.
+# "Lên kế hoạch → Làm → Kiểm tra", "Trang chủ | Tin tức". Measured on sea-g2p
+# 0.9.1 (14/12): ">" came out "lớn hơn" at every step, "A -> B" "a sang bê",
+# and "»", "|", "•", "➜", "▸", "⟶" were dropped with no pause at all, so the
+# steps ran together; "·" was read "nhân". Kokoro's G2P drops all of them,
+# and reads "5 > 3" as "five three".
+#
+# Between words, a ">" or an arrow is a step forward and is read "tới" ("to"
+# in English), the owner's own reading (14/12): "khám phá tới xác định tới
+# hình thành ý tưởng". A list separator ("|", "•", "·", a spaced "/") is
+# read as a comma, the short rest a reader gives a list. A ">" with a number
+# or a one-letter variable beside it ("5 > 3", "x > y", "giá > 100 nghìn")
+# is a comparison and is left to the SDK, which says "lớn hơn"; English says
+# "greater than" in `speak_english_forms`.
 _STEP_ARROW = r"-{1,2}>|={1,2}>|[→⟶⟹➔➜➝➞➡⮕⇨⇾▸▶►]"
 _STEP_SEPARATOR = re.compile(
-    rf"(?P<arrow>\s*(?:{_STEP_ARROW})\s*)"
+    rf"(?P<arrow>\s*(?:{_STEP_ARROW})\s*|\s+[»›]\s+)"
     r"|(?P<gt>\s*>{1,2}\s*)"
-    # These four only as spaced separators: "«Chào»", "km/h", "a|b" and the
-    # middle dot of "kg·m" stay what they are.
-    r"|(?P<spaced>\s+[»›|•·/]\s+)"
+    # Only as spaced separators: "«Chào»", "km/h", "a|b" and the middle dot
+    # of "kg·m" stay what they are.
+    r"|(?P<list>\s+[|•·/]\s+)"
 )
+_STEP_WORDS = {"vi": "tới", "en": "to"}
 _STEP_WORD = re.compile(r"[^\W\d_]{2,}")
 _STEP_EDGE = "\"'“”‘’«»()[]{}*_"
-_EXOTIC_ARROWS = re.compile(r"\s*(?:⟶|➔|➜|➝|➞|➡|⮕|⇨|⇾)\s*")
 
 
 def _side_token(side: str, *, last: bool) -> str:
@@ -470,48 +472,40 @@ def _is_word(token: str) -> bool:
 
 
 def speak_step_separators(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
-    """'Khám phá > Xác định > Xây dựng' → 'Khám phá, Xác định, Xây dựng'.
+    """'Khám phá > Xác định' → 'Khám phá tới Xác định'; 'A | B' → 'A, B'.
 
-    For both voices; '5 > 3' and 'x > y' stay comparisons, and a lone arrow
-    between two words keeps its word ("đến" from the SDK, "to" in English).
+    For both voices ("to" in English); '5 > 3' and 'x > y' stay comparisons.
     """
 
     matches = list(_STEP_SEPARATOR.finditer(text))
     if not matches:
         return text
-    kinds = [match.lastgroup for match in matches]
+    step = f" {_STEP_WORDS[speech_language(language)]} "
     out: list[str] = []
     cursor = 0
     for index, match in enumerate(matches):
-        kind = kinds[index]
+        kind = match.lastgroup
         segment_start = matches[index - 1].end() if index else 0
         segment_end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
         before = text[segment_start : match.start()]
         after = text[match.end() : segment_end]
         previous, following = _side_token(before, last=True), _side_token(after, last=False)
-        # A chain: the same kind of separator on either side of this one.
-        chained = (index and kinds[index - 1] == kind) or (
-            index + 1 < len(matches) and kinds[index + 1] == kind
-        )
         replacement = match.group(0)
         if kind == "gt":
+            chained = any(
+                0 <= other < len(matches) and matches[other].lastgroup == "gt"
+                for other in (index - 1, index + 1)
+            )
             if _is_word(previous) and _is_word(following):
-                replacement = ", "
+                replacement = step
             elif chained and _STEP_WORD.search(before) and _STEP_WORD.search(after) and not (
                 previous.isdigit() and following.isdigit()
             ):
                 # "Bước 1 > Bước 2 > Bước 3": a step is not always one word.
-                replacement = ", "
+                replacement = step
         elif previous and following and not (previous[-1].isdigit() and following[0].isdigit()):
-            if kind == "spaced":
-                replacement = ", "
-            elif chained:
-                replacement = ", "
-            elif speech_language(language) == "en":
-                replacement = " to "
-            else:
-                # The SDK says "đến" for "→" and drops the rarer glyphs.
-                replacement = _EXOTIC_ARROWS.sub(" → ", match.group(0))
+            # "Tháng 1 → 3" is a range the SDK reads "đến"; it stays.
+            replacement = step if kind == "arrow" else ", "
         out.append(text[cursor : match.start()])
         out.append(replacement)
         cursor = match.end()
