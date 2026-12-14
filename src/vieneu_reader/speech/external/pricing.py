@@ -83,6 +83,11 @@ PRICES: tuple[VoicePrice, ...] = (
     # is the reader's ceiling. Overshooting stops a reading early; undershoot-
     # ing spends past the limit they set. The interface never calls this
     # number a maximum (`billing="estimated"`).
+    #
+    # RETIRED 14/12/2026 (`route.RETIRED_PROVIDERS`): OpenAI removes this
+    # model on 2027-01-06, so nothing is sent to it any more. The row stays
+    # only so an old id still prices to "refused" rather than to nothing;
+    # delete it with `openai.py` once no build in the field offers it.
     VoicePrice(
         "openai", "gpt-4o-mini-tts", "OpenAI · gpt-4o-mini-tts",
         0.020, "tokens", "estimated", "2026-09-10",

@@ -35,7 +35,7 @@ import { Button, IconButton, Notice, SegmentedControl, Select, SuggestionDot, Su
 import { GroupedRow, GroupedSection, Scrim, SettingsPage, useDismiss } from "./patterns";
 import { ChevronDownIcon, CloseIcon, VoiceSwitchIcon } from "./icons";
 import { ReadingLimits } from "./CostPanel";
-import { isPaidVoice, providerOf, PROVIDERS } from "./readingCost";
+import { isPaidVoice, providerLabel, providerOf } from "./readingCost";
 import { ModelProgress, ModelRows } from "./ModelPanel";
 import { sourcesLine } from "./SourcesHub";
 import {
@@ -298,7 +298,7 @@ export function SettingsPanel({
                 title={text("player.voice")}
                 subtitle={
                   paidVoice
-                    ? PROVIDERS.find((item) => item.id === providerOf(voiceId))?.label
+                    ? providerLabel(providerOf(voiceId))
                     : voiceDescriptionShown(current?.label)
                 }
                 trailing={(titleId) => (

@@ -23,7 +23,7 @@ from vieneu_reader.speech.external.route import model_of  # noqa: E402
 
 KEY = "sk-proj-0123456789abcdefghijklmnopqrstuvwxyz"
 
-VOICE = "openai:gpt-4o-mini-tts:alloy"
+VOICE = "elevenlabs:eleven_v4_turbo:rachel"
 
 
 class FakeProvider:
@@ -31,18 +31,18 @@ class FakeProvider:
 
     asked: list[str] = []
 
-    def __init__(self, key: str, model: str = "gpt-4o-mini-tts", fail: ExternalVoiceError | None = None):
+    def __init__(self, key: str, model: str = "eleven_v4_turbo", fail: ExternalVoiceError | None = None):
         self._model = model
         self._fail = fail
 
-    name = "openai"
+    name = "elevenlabs"
 
     @property
     def model(self) -> str:
         return self._model
 
     def voices(self):
-        return (ProviderVoice(id="alloy", label="Alloy", model=self._model),)
+        return (ProviderVoice(id="rachel", label="Alloy", model=self._model),)
 
     def synthesize(self, text, voice_id):
         FakeProvider.asked.append(text)
@@ -91,9 +91,9 @@ class PaidReadingTests(unittest.TestCase):
         self._patched.append((server, "_external_provider", original))
 
         def factory(provider, voice_id, settings):
-            if provider != "openai" or not settings.get("openai_api_key"):
+            if provider != "elevenlabs" or not settings.get("elevenlabs_api_key"):
                 return None
-            return FakeProvider(str(settings["openai_api_key"]), **kwargs)
+            return FakeProvider(str(settings["elevenlabs_api_key"]), **kwargs)
 
         server._external_provider = factory
 
@@ -124,7 +124,7 @@ class PaidReadingTests(unittest.TestCase):
 
         A voice id carries its model, and ids outlive models: a book
         remembers the voice it was last read with, so a shelf still holds
-        `openai:tts-1:alloy` long after this build stopped pricing tts-1.
+        `elevenlabs:eleven_turbo_v2_5:rachel` long after this build stopped pricing tts-1.
         OpenAI still serves that model. Without this guard the text went out
         and billed, while `price_for` returned None - which is the same
         condition the budget gate and the spend meter are both written
@@ -141,7 +141,7 @@ class PaidReadingTests(unittest.TestCase):
 
         def factory(provider, voice_id, settings):
             seen.append(model_of(voice_id) or "")
-            return FakeProvider(str(settings.get("openai_api_key") or ""))
+            return FakeProvider(str(settings.get("elevenlabs_api_key") or ""))
 
         server._external_provider = factory
 
@@ -149,9 +149,9 @@ class PaidReadingTests(unittest.TestCase):
             replies = self._run([{
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
-                           "voice_id": "openai:tts-1:alloy", "rate": 1.0,
+                           "voice_id": "elevenlabs:eleven_turbo_v2_5:rachel", "rate": 1.0,
                            "chapters": 1},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
 
         self.assertFalse(replies[-1]["ok"], replies[-1])
         self.assertIn("unknown_model", replies[-1]["error"])
@@ -169,7 +169,7 @@ class PaidReadingTests(unittest.TestCase):
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
                            "voice_id": VOICE, "rate": 1.0, "chapters": 1},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
         self.assertTrue(replies[-1]["ok"], replies[-1])
         self.assertTrue(FakeProvider.asked)
 
@@ -180,7 +180,7 @@ class PaidReadingTests(unittest.TestCase):
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
                            "voice_id": VOICE, "rate": 1.0, "chapters": 1},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
             self.assertTrue(replies[-1]["ok"], replies[-1])
             said = " ".join(FakeProvider.asked)
             self.assertIn("Câu 0-0", said)
@@ -196,7 +196,7 @@ class PaidReadingTests(unittest.TestCase):
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
                            "voice_id": VOICE, "rate": 1.0},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
             said = " ".join(FakeProvider.asked)
             self.assertIn("Câu 2-1", said)
 
@@ -220,7 +220,7 @@ class PaidReadingTests(unittest.TestCase):
             replies = self._run([{
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "voice_id": VOICE, "rate": 1.0},
-            }], directory, {"openai_api_key": KEY, "external_voice_budget": 0.000001})
+            }], directory, {"elevenlabs_api_key": KEY, "external_voice_budget": 0.000001})
             self.assertFalse(replies[-1]["ok"])
             self.assertIn("budget", replies[-1]["error"])
             self.assertEqual(FakeProvider.asked, [])
@@ -232,7 +232,7 @@ class PaidReadingTests(unittest.TestCase):
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
                            "voice_id": VOICE, "rate": 1.0, "chapters": 1},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
             spend = [r for r in replies if r.get("event") == "spend"]
             self.assertTrue(spend)
             self.assertGreater(spend[-1]["chars"], 0)
@@ -246,7 +246,7 @@ class PaidReadingTests(unittest.TestCase):
             replies = self._run([{
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "voice_id": VOICE, "rate": 1.0},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
             self.assertFalse(replies[-1]["ok"])
             self.assertIn("quota", replies[-1]["error"])
 
@@ -256,7 +256,7 @@ class PaidReadingTests(unittest.TestCase):
             replies = self._run([{
                 "id": 1, "method": "read.book",
                 "params": {"book_id": _BOOK.id, "voice_id": "Minh Đức", "rate": 1.0},
-            }], directory, {"openai_api_key": KEY})
+            }], directory, {"elevenlabs_api_key": KEY})
             self.assertTrue(replies[-1]["ok"])
             self.assertEqual(FakeProvider.asked, [])
             self.assertEqual([r for r in replies if r.get("event") == "spend"], [])
@@ -281,8 +281,8 @@ class AuditioningAPaidVoiceIsSpendingTests(unittest.TestCase):
 
         self._original = server._external_provider
         server._external_provider = lambda provider, voice_id, settings: (
-            FakeProvider(str(settings.get("openai_api_key") or ""))
-            if provider == "openai" and settings.get("openai_api_key") else None
+            FakeProvider(str(settings.get("elevenlabs_api_key") or ""))
+            if provider == "elevenlabs" and settings.get("elevenlabs_api_key") else None
         )
         FakeProvider.asked = []
 
@@ -317,7 +317,7 @@ class AuditioningAPaidVoiceIsSpendingTests(unittest.TestCase):
         # that invites tapping five voices in a row.
         replies = self._serve(
             [self._preview()],
-            {"openai_api_key": KEY, "external_voice_budget": 0.0000001},
+            {"elevenlabs_api_key": KEY, "external_voice_budget": 0.0000001},
         )
         self.assertFalse(replies[-1]["ok"], replies[-1])
         self.assertIn("budget", replies[-1]["error"])
@@ -325,7 +325,7 @@ class AuditioningAPaidVoiceIsSpendingTests(unittest.TestCase):
         self.assertEqual(FakeProvider.asked, [])
 
     def test_an_audition_moves_the_meter_the_reader_is_shown(self) -> None:
-        replies = self._serve([self._preview()], {"openai_api_key": KEY})
+        replies = self._serve([self._preview()], {"elevenlabs_api_key": KEY})
         self.assertTrue(replies[-1]["ok"], replies[-1])
         spends = [r for r in replies if r.get("event") == "spend"]
         self.assertTrue(spends, "nghe thử phải được ghi vào đồng hồ")
@@ -340,12 +340,12 @@ class AuditioningAPaidVoiceIsSpendingTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             cache = AudioCache(Path(directory) / "Audio")
-            first = self._serve([self._preview(1)], {"openai_api_key": KEY}, cache)
+            first = self._serve([self._preview(1)], {"elevenlabs_api_key": KEY}, cache)
             self.assertTrue(first[-1]["ok"], first[-1])
             bought = len(FakeProvider.asked)
             self.assertGreater(bought, 0, "lần nghe thử đầu phải thật sự mua")
 
-            second = self._serve([self._preview(2)], {"openai_api_key": KEY}, cache)
+            second = self._serve([self._preview(2)], {"elevenlabs_api_key": KEY}, cache)
             self.assertTrue(second[-1]["ok"], second[-1])
 
         # Nothing new was bought...
@@ -386,16 +386,16 @@ class EstimateMethodTests(unittest.TestCase):
         self.assertTrue(reply["ok"])
         result = reply["result"]
         self.assertTrue(result["paid"])
-        self.assertEqual(result["provider"], "openai")
+        self.assertEqual(result["provider"], "elevenlabs")
         self.assertEqual(result["chapters"], 1)
         self.assertGreater(result["chars"], 0)
         self.assertGreater(result["usd"], 0)
-        # OpenAI bills tokens of generated audio, so there is no unit count
-        # to hand back - see `pricing.py`.
-        self.assertEqual(result["unit"], "tokens")
-        self.assertEqual(result["units"], 0)
-        self.assertEqual(result["billing"], "estimated")
-        self.assertEqual(result["price_dated"], "2026-09-10")
+        # ElevenLabs bills credits, about one per character, so the count
+        # handed back is the characters themselves - see `pricing.py`.
+        self.assertEqual(result["unit"], "credits")
+        self.assertEqual(result["units"], result["chars"])
+        self.assertEqual(result["billing"], "counted")
+        self.assertEqual(result["price_dated"], "2026-10-07")
 
     # RE-VOICE-012
     def test_a_model_this_build_cannot_price_locks_the_button_rather_than_reading_free(self) -> None:
@@ -404,10 +404,18 @@ class EstimateMethodTests(unittest.TestCase):
         # free-looking button in front of a reading that bills.
         reply = self._run({
             "book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
-            "voice_id": "openai:tts-1:alloy", "chapters": 1,
+            "voice_id": "elevenlabs:eleven_turbo_v2_5:rachel", "chapters": 1,
         })
         self.assertFalse(reply["ok"], reply)
         self.assertIn("unknown_model", reply["error"])
+
+    def test_a_retired_provider_s_voice_locks_the_button_by_name(self) -> None:
+        reply = self._run({
+            "book_id": _BOOK.id, "segment_id": _first_segment(_BOOK),
+            "voice_id": "openai:gpt-4o-mini-tts:alloy", "chapters": 1,
+        })
+        self.assertFalse(reply["ok"])
+        self.assertIn("voice_unavailable: provider_retired", reply["error"])
 
     def test_the_number_counts_the_same_strings_the_reading_will_send(self) -> None:
         # The whole reason the utterance builder is shared. If the estimate
@@ -539,26 +547,50 @@ class CatalogueTests(unittest.TestCase):
         self.assertTrue(voices)
         self.assertTrue(all(voice["paid"] is False for voice in voices))
 
+    def _voices_from(self, settings, names=("rachel", "antoni")):
+        """The catalogue with ElevenLabs stood in for: its own `voices()`
+        asks the account, which no test may do."""
+
+        from vieneu_reader.headless import server
+
+        class Library:
+            name = "elevenlabs"
+
+            def __init__(self, model):
+                self.model = model
+
+            def voices(self):
+                return tuple(
+                    ProviderVoice(id=name, label=name, model=self.model)
+                    for name in names
+                )
+
+        original = server._external_provider
+        server._external_provider = lambda provider, voice_id, s: (
+            Library(server.chosen_model("elevenlabs", s))
+            if provider == "elevenlabs" and s.get("elevenlabs_api_key") else None
+        )
+        try:
+            return self._voices(settings)
+        finally:
+            server._external_provider = original
+
     def test_with_a_key_the_paid_voices_join_it_below(self) -> None:
-        voices = self._voices({"openai_api_key": KEY})
+        voices = self._voices_from({"elevenlabs_api_key": KEY})
         paid = [voice for voice in voices if voice["paid"]]
         self.assertTrue(paid)
         # The local model stays first: it is the product, the rest is an
         # option somebody went and switched on.
         self.assertFalse(voices[0]["paid"])
-        self.assertTrue(all(voice["id"].startswith("openai:") for voice in paid))
+        self.assertTrue(all(voice["id"].startswith("elevenlabs:") for voice in paid))
         self.assertTrue(all(voice["id"].count(":") == 2 for voice in paid))
-        # ONE model, not every model. The catalogue used to emit models x
-        # voices - 18 rows for OpenAI alone, the same nine names twice at two
-        # prices, which is a list nobody can scan and a choice nobody should
-        # have to make nine times. The model is a setting; the id still
-        # carries it, so the price is still readable off the id.
-        self.assertEqual({voice["model"] for voice in paid}, {"gpt-4o-mini-tts"})
+        # ONE model, not every model: the catalogue used to emit models x
+        # voices, the same names twice at two prices. The model is a setting;
+        # the id still carries it, so the price is still readable off the id.
+        self.assertEqual({voice["model"] for voice in paid}, {"eleven_v4_turbo"})
 
     def test_changing_the_model_changes_which_voices_are_offered(self) -> None:
-        # OpenAI is down to one model, so this is pinned on the provider that
-        # still has two. Its own `voices()` asks the account, which no test
-        # may do, so the provider is stood in for - the setting-to-id path
+        # ElevenLabs' own `voices()` asks the account, which no test may do, so the provider is stood in for - the setting-to-id path
         # under test is the server's, not the provider's.
         from vieneu_reader.headless import server
 
@@ -605,34 +637,22 @@ class CatalogueTests(unittest.TestCase):
         # A settings file edited by hand, or written by a later build that had
         # a model this one does not. Sending it anyway would be a request the
         # provider refuses AND a price this app cannot quote.
-        voices = self._voices({"openai_api_key": KEY, "openai_model": "tts-9-imaginary"})
-        self.assertEqual({v["model"] for v in voices if v["paid"]}, {"gpt-4o-mini-tts"})
+        voices = self._voices_from(
+            {"elevenlabs_api_key": KEY, "elevenlabs_model": "eleven_v9_imaginary"}
+        )
+        self.assertEqual({v["model"] for v in voices if v["paid"]}, {"eleven_v4_turbo"})
 
-    def test_the_model_this_app_used_to_ship_is_one_of_those(self) -> None:
-        # Everybody who used a paid OpenAI voice before today has
-        # `openai_model: "tts-1"` written down. This build does not offer it
-        # and cannot price it, so that settings file has to land on the new
-        # model rather than on a request nobody could quote.
-        voices = self._voices({"openai_api_key": KEY, "openai_model": "tts-1"})
-        self.assertEqual({v["model"] for v in voices if v["paid"]}, {"gpt-4o-mini-tts"})
-
-    def test_the_catalogue_carries_gender_so_the_filter_can_reach_openai(self) -> None:
-        # The end the reader stands at. Gender is forwarded off the PROVIDER
-        # object, not the domain one, so it is worth proving it survives the
-        # whole way out rather than only that the table has it.
-        voices = self._voices({"openai_api_key": KEY})
-        paid = [v for v in voices if v.get("paid")]
-
-        self.assertEqual(len(paid), 13)
-        self.assertTrue([v for v in paid if v.get("gender") == "male"])
-        self.assertTrue([v for v in paid if v.get("gender") == "female"])
-        # And the one nobody places arrives with no gender key at all, which
-        # is what the panel counts.
-        alloy = next(v for v in paid if v["id"].endswith(":alloy"))
-        self.assertNotIn("gender", alloy)
+    def test_a_retired_provider_lists_nothing_even_with_its_key(self) -> None:
+        # OpenAI turns off every speech model on 2027-01-06 and the app
+        # stopped offering it on 14/12. Readers who added a key before that
+        # still have it in their settings; it must not bring the voices back.
+        voices = self._voices({"openai_api_key": KEY, "openai_model": "gpt-4o-mini-tts"})
+        self.assertTrue(voices)
+        self.assertFalse(any(v["paid"] for v in voices))
+        self.assertFalse(any(v["id"].startswith("openai:") for v in voices))
 
     def test_the_other_provider_stays_out_until_it_has_its_own_key(self) -> None:
-        voices = self._voices({"openai_api_key": KEY})
+        voices = self._voices_from({"openai_api_key": KEY})
         self.assertFalse(any(v["id"].startswith("elevenlabs") for v in voices))
 
     def test_a_provider_that_cannot_be_reached_does_not_take_the_local_voices_with_it(self) -> None:
@@ -721,8 +741,8 @@ class VerifyKeyTests(unittest.TestCase):
         from vieneu_reader.headless import server
 
         class Probe:
-            name = "openai"
-            model = "gpt-4o-mini-tts"
+            name = "elevenlabs"
+            model = "eleven_v4_turbo"
 
             def voices(self):
                 return ()
@@ -754,46 +774,56 @@ class VerifyKeyTests(unittest.TestCase):
             server._external_provider = original
 
     def test_a_key_the_service_accepts_is_saved(self) -> None:
-        reply, stored = self._ask({}, {"provider": "openai", "value": KEY})
+        reply, stored = self._ask({}, {"provider": "elevenlabs", "value": KEY})
         self.assertEqual(reply["result"], {"saved": True, "ok": True})
-        self.assertEqual(stored["openai_api_key"], KEY)
+        self.assertEqual(stored["elevenlabs_api_key"], KEY)
 
     # RE-VOICE-014
     def test_a_key_the_service_refuses_is_NOT_saved(self) -> None:
         reply, stored = self._ask(
-            {}, {"provider": "openai", "value": "wrong"},
+            {}, {"provider": "elevenlabs", "value": "wrong"},
             verify_raises=ExternalVoiceError("bad_key", "refused"),
         )
         self.assertEqual(reply["result"], {"saved": False, "ok": False, "code": "bad_key"})
         # Keeping it would leave the panel looking configured and fail again
         # later, at the worst possible moment.
-        self.assertFalse(stored.get("openai_api_key"))
+        self.assertFalse(stored.get("elevenlabs_api_key"))
 
     def test_the_reason_travels_so_the_shell_can_say_which_failure_it_was(self) -> None:
         for code in ("bad_key", "quota", "network", "provider_down"):
             with self.subTest(code=code):
                 reply, _ = self._ask(
-                    {}, {"provider": "openai", "value": KEY},
+                    {}, {"provider": "elevenlabs", "value": KEY},
                     verify_raises=ExternalVoiceError(code, "m"),
                 )
                 self.assertEqual(reply["result"]["code"], code)
 
     def test_being_offline_does_not_wipe_a_key_that_was_already_working(self) -> None:
         reply, stored = self._ask(
-            {"openai_api_key": KEY}, {"provider": "openai", "value": KEY},
+            {"elevenlabs_api_key": KEY}, {"provider": "elevenlabs", "value": KEY},
             verify_raises=ExternalVoiceError("network", "offline"),
         )
         self.assertFalse(reply["result"]["ok"])
-        self.assertEqual(stored["openai_api_key"], KEY)
+        self.assertEqual(stored["elevenlabs_api_key"], KEY)
+
+    def test_a_retired_provider_takes_no_new_key_but_lets_the_old_one_go(self) -> None:
+        reply, stored = self._ask({}, {"provider": "openai", "value": KEY})
+        self.assertFalse(reply["ok"])
+        self.assertIn("provider_retired", reply["error"])
+        self.assertFalse(stored.get("openai_api_key"))
+
+        reply, stored = self._ask({"openai_api_key": KEY}, {"provider": "openai", "value": ""})
+        self.assertTrue(reply["ok"])
+        self.assertFalse(stored.get("openai_api_key"))
 
     def test_an_empty_value_clears_the_key_without_asking_anybody(self) -> None:
-        reply, stored = self._ask({"openai_api_key": KEY}, {"provider": "openai", "value": ""})
+        reply, stored = self._ask({"elevenlabs_api_key": KEY}, {"provider": "elevenlabs", "value": ""})
         self.assertEqual(reply["result"]["code"], "no_key")
-        self.assertFalse(stored.get("openai_api_key"))
+        self.assertFalse(stored.get("elevenlabs_api_key"))
 
     # RE-VOICE-010
     def test_the_key_never_comes_back_out(self) -> None:
-        reply, _ = self._ask({}, {"provider": "openai", "value": KEY})
+        reply, _ = self._ask({}, {"provider": "elevenlabs", "value": KEY})
         self.assertNotIn(KEY, json.dumps(reply))
 
 

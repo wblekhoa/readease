@@ -131,7 +131,7 @@ from vieneu_reader.speech.external.provider import ExternalVoiceError
 from vieneu_reader.speech.external.engine import ExternalSpeechEngine
 from vieneu_reader.speech.external.pricing import VoicePrice
 from vieneu_reader.speech.external.route import (
-    KEY_FOR_PROVIDER, model_of, pick_voice_route, provider_of,
+    KEY_FOR_PROVIDER, RETIRED_PROVIDERS, model_of, pick_voice_route, provider_of,
 )
 from vieneu_reader.speech.external.spend import SpendMeter
 from vieneu_reader.speech.kokoro import (
@@ -1406,7 +1406,9 @@ class _Session:
         settings = self._settings_document()
         for provider in sorted(KEY_FOR_PROVIDER):
             key = settings.get(KEY_FOR_PROVIDER[provider])
-            if not key:
+            # A retired provider's key can still sit in an older settings
+            # file; it lists nothing, so nothing of theirs can be chosen.
+            if not key or provider in RETIRED_PROVIDERS:
                 continue
             model = chosen_model(provider, settings)
             offered, code = self._catalogue_of(provider, model, str(key), settings)
@@ -1521,7 +1523,7 @@ class _Session:
         asked: list[str] = []
         for provider in sorted(KEY_FOR_PROVIDER):
             key = settings.get(KEY_FOR_PROVIDER[provider])
-            if not key:
+            if not key or provider in RETIRED_PROVIDERS:
                 continue
             model = chosen_model(provider, settings)
             cache_key = _catalogue_key(provider, model, str(key))
@@ -1566,6 +1568,10 @@ class _Session:
 
         voice_id = str(params.get("voice_id") or "")
         price = price_for(model_of(voice_id) or "")
+        if provider_of(voice_id) in RETIRED_PROVIDERS:
+            # Same refusal `_speak` gives, so the button never offers it.
+            self._fail(request_id, "voice_unavailable: provider_retired")
+            return
         if price is None and provider_of(voice_id) is not None:
             # A paid voice whose model this build cannot price. Answering
             # "paid: False" here would put a FREE-looking button in front of
@@ -2835,6 +2841,10 @@ class _Session:
             self._fail(request_id, f"unknown provider: {provider}")
             return
         value = str(params.get("value") or "")
+        if value and provider in RETIRED_PROVIDERS:
+            # Clearing an old key stays possible; saving a new one does not.
+            self._fail(request_id, "voice_unavailable: provider_retired")
+            return
         if not value:
             update_settings(self._settings_path, {key_name: ""})
             self._reply(request_id, {"saved": True, "ok": False, "code": "no_key"})
