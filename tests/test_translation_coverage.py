@@ -208,6 +208,23 @@ UNTRANSLATED_BY_DESIGN: frozenset[tuple[str, str]] = frozenset(
             "domain/presentation.py",
             r"^\s*(hình|ảnh|minh họa|figure|fig\.?)\s*(\d+(?:[.\-–]\d+)*[a-z]?)(?!\w)",
         ),
+        # The words a figure, table or section number follows ("Hình 2.8",
+        # "Bảng 1.10"), so its parts are read as numbers and not as a
+        # decimal. Matcher data for book text, never shown.
+        (
+            "domain/prosody.py",
+            r"(?<![\w])(?P<label>hình|ảnh|bảng|biểu đồ|sơ đồ|minh họa|mục|chương|phần|phụ lục|ví dụ|"
+            r"figure|fig\.|table|section|chapter|appendix|example|equation)"
+            r"(?P<gap>\s+)(?P<number>\d{1,3}(?:\.\d{1,3})+)(?![\d.]\d|,\d)",
+        ),
+        # What the Vietnamese voice says for a symbol it has no word for
+        # (audit 14/12): "~30" after none of these words is "khoảng 30",
+        # "2x" "2 lần", "1920×1080" "nhân", "★★★★☆" "4 trên 5 sao", and a
+        # full hour "9:00" "9 giờ". Spoken, never shown.
+        *(("domain/prosody.py", word) for word in (
+            "chừng", "cỡ", "gần", "tầm", "xấp xỉ", "độ", " lần", " nhân ",
+            "{n} trên {total} sao", r"\1 giờ",
+        )),
         # The content-pattern detectors: a translator's image annotation and
         # a prose reference to a numbered figure. Matcher data for book text.
         (

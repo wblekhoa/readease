@@ -28,6 +28,7 @@ from vieneu_reader.domain.prosody import (
     DEFAULT_SPEECH_LANGUAGE,
     pause_after_ms,
     selection_pause_ms,
+    speak_numbered_labels,
     speak_with_notes,
     speakable_text,
     spoken_note,
@@ -181,6 +182,13 @@ FIGURE_CUE = {
     "en": "See figure {number}.",
 }
 FIGURE_CUE_PAUSE_MS = 600
+
+
+def figure_cue_text(language: str, number: str) -> str:
+    """"Xem hình 1 chấm 10." - the book's own number, read as numbers and
+    not as the decimal the SDK makes of "1.10"."""
+
+    return speak_numbered_labels(FIGURE_CUE[language].format(number=number), language)
 
 # What the voice says before a footnote, and the beat after it. On paper a
 # small number sends the eye down the page and back; an ear has no such move,
