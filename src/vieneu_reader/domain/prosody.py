@@ -284,33 +284,80 @@ def _is_shouted(token: str) -> bool:
     return len(letters) >= 2 and letters.isupper() and _has_vowel(letters)
 
 
+# A Vietnamese syllable ends in a vowel or c, ch, m, n, ng, nh, p, t. In
+# Vietnamese text, a two-letter capitals token that ends any other way - UX,
+# UF - is an acronym, not a shouted word: lowered, "UX" was read as one
+# syllable. Two letters only: "LOOK RIGHT" is still a shouted phrase.
+_VI_FINAL_LETTERS = frozenset("aeiouycghmnpt")
+
+
+def _is_kept_capital(token: str, vietnamese: bool = False) -> bool:
+    """Capitals that stay capitals inside a shouted run: a lone letter ("Ý"
+    in "LƯU Ý"), an abbreviation with no vowel (TP), an acronym (UX)."""
+
+    letters = _core_letters(token)
+    if not letters or not letters.isupper():
+        return False
+    if len(letters) == 1 or not _has_vowel(letters):
+        return True
+    return (
+        vietnamese
+        and len(letters) == 2
+        and letters.isascii()
+        and letters[-1].lower() not in _VI_FINAL_LETTERS
+    )
+
+
+def _starts_with_capital(token: str) -> bool:
+    return any(character.isalpha() for character in token) and next(
+        character for character in token if character.isalpha()
+    ).isupper()
+
+
 def unshout(text: str) -> str:
     """Lower the case of words written in capitals for emphasis.
 
     Set text and headings often arrive shouted - LOOK RIGHT, CHƯƠNG MỘT - and
     the voice reads capitals more slowly and less predictably than ordinary
     words. Only a run of at least two shouted words is touched, so a lone
-    acronym in a normal sentence keeps its capitals.
+    acronym in a normal sentence keeps its capitals; inside the run a lone
+    letter, an abbreviation or an acronym ("LƯU Ý", "VỀ UX") keeps them too.
+
+    A shouted run that opens the text and runs straight into a sentence is a
+    box title the book set on a line of its own - "LƯU Ý · TỦ SÁCH KHỞI ĐẦU
+    VỀ UX" over the note it heads, which a blockquote flattens into one
+    block (owner, 14/12). It ends with a full stop, or the voice reads the
+    title into the first word of the note with no rest at all.
     """
 
     tokens = text.split(" ")
-    shouted = [_is_shouted(token) for token in tokens]
+    vietnamese = any(not character.isascii() and character.isalpha() for character in text)
+    kept = [_is_kept_capital(token, vietnamese) for token in tokens]
+    shouted = [_is_shouted(token) and not kept[index] for index, token in enumerate(tokens)]
     result = list(tokens)
     start = 0
     while start < len(tokens):
-        if not shouted[start]:
+        if not (shouted[start] or kept[start]):
             start += 1
             continue
         end = start
-        while end < len(tokens) and shouted[end]:
+        while end < len(tokens) and (shouted[end] or kept[end]):
             end += 1
-        if end - start >= 2:
+        loud = sum(shouted[start:end])
+        if loud >= 2 or (start == 0 and loud >= 1 and end - start >= 2):
             for index in range(start, end):
-                result[index] = tokens[index].lower()
+                if shouted[index]:
+                    result[index] = tokens[index].lower()
             if start == 0:
                 # Ordinary prose still opens with a capital; a shouted heading
                 # should end up looking like a sentence, not like a whisper.
                 result[0] = _capitalise_first(result[0])
+                if (
+                    end < len(tokens)
+                    and _starts_with_capital(tokens[end])
+                    and result[end - 1][-1:].isalnum()
+                ):
+                    result[end - 1] += "."
         start = end
     return " ".join(result)
 
@@ -512,6 +559,32 @@ def speak_step_separators(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) ->
         cursor = match.end()
     out.append(text[cursor:])
     return "".join(out)
+
+
+# A figure, table or section number: "Hình 2.8", "Bảng 1.10", "Mục 2.3.4",
+# "Figure 12.10". sea-g2p 0.9.1 reads the part after the dot digit by digit,
+# as a decimal (14/12): "Bảng 1.10" came out "một chấm một không", and
+# "Hình 12.10" "mười hai chấm một không". Kokoro reads "1.10" as "one point
+# one zero". The parts are numbers in their own right, so each is said as
+# one: "một chấm mười", "one point ten". Only after a label word, so a price
+# ("2.8 triệu") or a decimal is left alone.
+_NUMBERED_LABEL = re.compile(
+    r"(?<![\w])(?P<label>hình|ảnh|bảng|biểu đồ|sơ đồ|minh họa|mục|chương|phần|phụ lục|ví dụ|"
+    r"figure|fig\.|table|section|chapter|appendix|example|equation)"
+    r"(?P<gap>\s+)(?P<number>\d{1,3}(?:\.\d{1,3})+)(?![\d.]\d|,\d)",
+    re.IGNORECASE,
+)
+_NUMBER_DOT = {"vi": " chấm ", "en": " point "}
+
+
+def speak_numbered_labels(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
+    """'Bảng 1.10' → 'Bảng 1 chấm 10'; 'Figure 2.10' → 'Figure 2 point 10'."""
+
+    dot = _NUMBER_DOT[speech_language(language)]
+    return _NUMBERED_LABEL.sub(
+        lambda m: m.group("label") + m.group("gap") + dot.join(m.group("number").split(".")),
+        text,
+    )
 
 
 # Vietnamese abbreviations the voice SDK's own normaliser leaves half-done,
@@ -1172,6 +1245,7 @@ def speakable_text(
         # Before the language forms: "5 > 3" must still be a comparison when
         # English turns it into words, and a breadcrumb never reaches them.
         spoken = speak_step_separators(spoken, language)
+        spoken = speak_numbered_labels(spoken, language)
     if citations:
         # `citations` says the in-text ones may go too - the reader's
         # `note_reading` is anything but "full" (16/09).

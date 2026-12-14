@@ -371,6 +371,38 @@ class ClauseMarkTests(unittest.TestCase):
             with self.subTest(written=written):
                 self.assertEqual(speakable_text(written, language="en"), said)
 
+    def test_a_figure_or_section_number_is_read_part_by_part(self):
+        # sea-g2p reads "1.10" as a decimal, "một chấm một không" (14/12).
+        for written, vi, en in (
+            ("Xem Hình 2.8.", "Xem Hình 2 chấm 8.", "Xem Hình 2 point 8."),
+            ("Bảng 1.10 cho thấy.", "Bảng 1 chấm 10 cho thấy.", "Bảng 1 point 10 cho thấy."),
+            ("Mục 2.3.4 nói rõ.", "Mục 2 chấm 3 chấm 4 nói rõ.", "Mục 2 point 3 point 4 nói rõ."),
+            ("See Figure 12.10.", "See Figure 12 chấm 10.", "See Figure 12 point 10."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="vi"), vi)
+                self.assertEqual(speakable_text(written, language="en"), en)
+        for text in ("Giá 2.8 triệu.", "Chương 1. Mở đầu", "Lãi suất 7.5%."):
+            with self.subTest(text=text):
+                self.assertEqual(speakable_text(text, language="vi"), text)
+
+    def test_a_shouted_box_title_ends_before_the_note_it_heads(self):
+        # A blockquote flattens "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX" and the
+        # note under it into one block; the title ran into "Nếu" (14/12).
+        self.assertEqual(
+            speakable_text(
+                "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX Nếu muốn đọc thêm, xem Hình 2.8.", "quote", "vi"
+            ),
+            "Lưu Ý, tủ sách khởi đầu về UX. Nếu muốn đọc thêm, xem Hình 2 chấm 8.",
+        )
+        self.assertEqual(
+            speakable_text("NOTE · FURTHER READING If you want more.", "quote", "en"),
+            "Note, further reading. If you want more.",
+        )
+        # A shouted run inside a sentence, or with nothing after it, gets no stop.
+        self.assertEqual(speakable_text("CHƯƠNG MỘT", "heading", "vi"), "Chương một.")
+        self.assertEqual(speakable_text("Đọc CHẬM LẠI Nhé.", language="vi"), "Đọc chậm lại Nhé.")
+
     def test_preformatted_code_keeps_its_arrows(self):
         code = "a -> b -> c"
         self.assertEqual(speakable_text(code, "preformatted", "en"), code)

@@ -208,6 +208,15 @@ UNTRANSLATED_BY_DESIGN: frozenset[tuple[str, str]] = frozenset(
             "domain/presentation.py",
             r"^\s*(hình|ảnh|minh họa|figure|fig\.?)\s*(\d+(?:[.\-–]\d+)*[a-z]?)(?!\w)",
         ),
+        # The words a figure, table or section number follows ("Hình 2.8",
+        # "Bảng 1.10"), so its parts are read as numbers and not as a
+        # decimal. Matcher data for book text, never shown.
+        (
+            "domain/prosody.py",
+            r"(?<![\w])(?P<label>hình|ảnh|bảng|biểu đồ|sơ đồ|minh họa|mục|chương|phần|phụ lục|ví dụ|"
+            r"figure|fig\.|table|section|chapter|appendix|example|equation)"
+            r"(?P<gap>\s+)(?P<number>\d{1,3}(?:\.\d{1,3})+)(?![\d.]\d|,\d)",
+        ),
         # The content-pattern detectors: a translator's image annotation and
         # a prose reference to a numbered figure. Matcher data for book text.
         (

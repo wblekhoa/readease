@@ -105,6 +105,7 @@ from vieneu_reader.headless.utterances import (  # noqa: F401 - re-exported
     SECTION_TAIL_MS,
     _FigureCue,
     _Utterance,
+    figure_cue_text,
     _figure_cues,
     _figure_numbers,
     _note_marks,
@@ -1865,7 +1866,7 @@ class _Session:
             for cue in here:
                 if cue.placement == "before" and cue.caption_segment_id is None:
                     add(_Utterance(
-                        text=FIGURE_CUE[language].format(number=cue.number),
+                        text=figure_cue_text(language, cue.number),
                         pause_after_ms=FIGURE_CUE_PAUSE_MS,
                         segment_id=segment.id,
                         figure_id=cue.figure_id,
@@ -1905,7 +1906,7 @@ class _Session:
                     for cue in here:
                         if cue.placement == "after" and cue.caption_segment_id is None:
                             add(_Utterance(
-                                text=FIGURE_CUE[language].format(number=cue.number),
+                                text=figure_cue_text(language, cue.number),
                                 pause_after_ms=FIGURE_CUE_PAUSE_MS,
                                 segment_id=segment.id,
                                 figure_id=cue.figure_id,
@@ -1963,7 +1964,7 @@ class _Session:
             for cue in here:
                 if cue.placement == "after" and cue.caption_segment_id is None:
                     add(_Utterance(
-                        text=FIGURE_CUE[language].format(number=cue.number),
+                        text=figure_cue_text(language, cue.number),
                         pause_after_ms=FIGURE_CUE_PAUSE_MS,
                         segment_id=segment.id,
                         figure_id=cue.figure_id,
