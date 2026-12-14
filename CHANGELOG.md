@@ -4,6 +4,14 @@ Notable changes to ReadEase — Thư Âm. Versions follow the app's own version;
 each Release names the exact commit it was built from in `CFBundleVersion`
 (`<version>+<git sha>`).
 
+## 0.1.29
+
+- Menus no longer get cut off at the bottom of the window. The import
+  and sync menu beside "Đồng bộ" in the Apple Books window opened
+  downward past the window's edge; every menu now opens on the side
+  that has room, and stays inside the window. The same rule places the
+  voice list.
+
 ## 0.1.28
 
 - A voice on this Mac reads on into the next chapter again, instead of

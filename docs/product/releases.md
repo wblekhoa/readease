@@ -5,7 +5,7 @@ product: readease
 title: "ReadEase — Releases"
 status: active
 updated: 2026-12-14
-summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.28, newest first."
+summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.29, newest first."
 tags: [area/release, area/updater, surface/macos]
 relations:
   presentedBy: [website:/projects/readease]
@@ -16,6 +16,14 @@ Source of truth for details: `CHANGELOG.md` (repo root) and `gh release list -R 
 here; REQ-IDs were introduced on 2026-10-10, so only releases whose shipped behaviour maps to a current rule are traced.
 The landing page `wblekhoa.github.io/readease` links the newest release at view time, and the author's portfolio presents the
 product at `website:/projects/readease`.
+
+## v0.1.29 · 2026-12-14
+- **What changed for users**:
+  - Menus open on the side of their button that has room and stay inside the window, so the Apple Books sheet's import/sync menu is no longer cut off at the bottom (#117). The voice list uses the same placement rule.
+- **REQ-IDs shipped**: see the merged PR #117.
+- **Verification**: CI (`app`, `engine` on macos-26) green on the PR head before merge.
+- **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.
+- **Shown in**: CHANGELOG.md; GitHub release notes.
 
 ## v0.1.28 · 2026-12-14
 - **What changed for users**:
