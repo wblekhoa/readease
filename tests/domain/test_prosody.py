@@ -306,6 +306,61 @@ class ClauseMarkTests(unittest.TestCase):
             with self.subTest(written=written):
                 self.assertEqual(speakable_text(written, language="vi"), said)
 
+    def test_step_arrows_and_breadcrumbs_become_commas_in_both_voices(self):
+        # The owner's screenshot (14/12): the SDK read every ">" "lớn hơn".
+        for language in ("vi", "en"):
+            for written, said in (
+                (
+                    "Khung Khám phá > Xác định > Hình thành ý tưởng > Xây dựng > Thiết kế giúp bạn.",
+                    "Khung Khám phá, Xác định, Hình thành ý tưởng, Xây dựng, Thiết kế giúp bạn.",
+                ),
+                ("Discover > Define > Ideate > Build.", "Discover, Define, Ideate, Build."),
+                ("Cài đặt>Chung>Giới thiệu", "Cài đặt, Chung, Giới thiệu."),
+                ("Mở Tệp > Lưu.", "Mở Tệp, Lưu."),
+                ("Bước 1 > Bước 2 > Bước 3.", "Bước 1, Bước 2, Bước 3."),
+                ("Plan -> Do -> Check -> Act.", "Plan, Do, Check, Act."),
+                ("A → B ➜ C.", "A, B, C."),
+                ("Trang chủ » Tin tức » Thể thao.", "Trang chủ, Tin tức, Thể thao."),
+                ("Trang chủ | Tin tức • Thể thao · Bóng đá.", "Trang chủ, Tin tức, Thể thao, Bóng đá."),
+                ("Trang chủ / Tin tức.", "Trang chủ, Tin tức."),
+            ):
+                with self.subTest(language=language, written=written):
+                    self.assertEqual(speakable_text(written, "heading", language), said)
+
+    def test_a_comparison_or_a_unit_is_not_a_step(self):
+        for text in (
+            "Ta có 5 > 3 và 2 < 4.",
+            "Biết x > y thì sao?",
+            "Giá > 100 nghìn.",
+            "Dãy 1 > 2 > 3 sai.",
+            "Tốc độ 60 km/h, chiếm 1/2.",
+            "Anh nói «Xin chào» rồi đi.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(speakable_text(text, language="vi"), text)
+
+    def test_a_lone_arrow_between_words_keeps_its_direction(self):
+        self.assertEqual(speakable_text("Hà Nội → Huế.", language="vi"), "Hà Nội → Huế.")
+        # The SDK drops "➜"; "→" it reads "đến".
+        self.assertEqual(speakable_text("Hà Nội ➜ Huế.", language="vi"), "Hà Nội → Huế.")
+        self.assertEqual(speakable_text("London → Paris.", language="en"), "London to Paris.")
+        self.assertEqual(speakable_text("Tháng 1 → 3.", language="vi"), "Tháng 1 → 3.")
+
+    def test_the_english_voice_says_a_comparison_in_words(self):
+        for written, said in (
+            ("5 > 3 and 2 < 4.", "5 greater than 3 and 2 less than 4."),
+            ("If x >= 10, stop.", "If x greater than or equal to 10, stop."),
+            ("A price > 100 dollars.", "A price greater than 100 dollars."),
+            ("When a <= b.", "When a less than or equal to b."),
+            ("Use <b> for bold.", "Use <b> for bold."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="en"), said)
+
+    def test_preformatted_code_keeps_its_arrows(self):
+        code = "a -> b -> c"
+        self.assertEqual(speakable_text(code, "preformatted", "en"), code)
+
     def test_what_the_sdk_already_reads_right_is_left_alone(self):
         for text in (
             # A range between digits: the SDK says "đến".

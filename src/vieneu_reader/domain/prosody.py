@@ -429,6 +429,96 @@ def speak_attached_dashes(text: str) -> str:
     return _ATTACHED_DASH.sub(comma, text)
 
 
+# Step and breadcrumb separators: "Khám phá > Xác định > Hình thành ý tưởng",
+# "Tệp › Mở", "Trang chủ | Tin tức", "A → B → C". Measured on sea-g2p 0.9.1
+# (14/12): ">" came out "lớn hơn" at every step, "A -> B -> C" "a sang bê
+# sang xê", and "»", "|", "•", "➜", "▸", "⟶" were dropped with no pause at
+# all, so the steps ran together; "·" was read "nhân". Kokoro's G2P drops all
+# of them, and reads "5 > 3" as "five three". Between words they are read as
+# a comma, the short rest a reader gives a list of steps. A ">" with a number
+# or a one-letter variable beside it ("5 > 3", "x > y", "giá > 100 nghìn") is
+# a comparison and is left to the SDK, which says "lớn hơn"; English says
+# "greater than" in `speak_english_forms`. A lone arrow between two words is
+# a direction ("Hà Nội → Huế") and keeps its word; only a chain of them is a
+# list of steps.
+_STEP_ARROW = r"-{1,2}>|={1,2}>|[→⟶⟹➔➜➝➞➡⮕⇨⇾▸▶►]"
+_STEP_SEPARATOR = re.compile(
+    rf"(?P<arrow>\s*(?:{_STEP_ARROW})\s*)"
+    r"|(?P<gt>\s*>{1,2}\s*)"
+    # These four only as spaced separators: "«Chào»", "km/h", "a|b" and the
+    # middle dot of "kg·m" stay what they are.
+    r"|(?P<spaced>\s+[»›|•·/]\s+)"
+)
+_STEP_WORD = re.compile(r"[^\W\d_]{2,}")
+_STEP_EDGE = "\"'“”‘’«»()[]{}*_"
+_EXOTIC_ARROWS = re.compile(r"\s*(?:⟶|➔|➜|➝|➞|➡|⮕|⇨|⇾)\s*")
+
+
+def _side_token(side: str, *, last: bool) -> str:
+    tokens = side.split()
+    if not tokens:
+        return ""
+    return (tokens[-1] if last else tokens[0]).strip(_STEP_EDGE)
+
+
+def _is_word(token: str) -> bool:
+    """A word of two letters or more: not "5", not "x", not "100"."""
+
+    return bool(token) and not any(c.isdigit() for c in token) and bool(
+        _STEP_WORD.search(token)
+    )
+
+
+def speak_step_separators(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
+    """'Khám phá > Xác định > Xây dựng' → 'Khám phá, Xác định, Xây dựng'.
+
+    For both voices; '5 > 3' and 'x > y' stay comparisons, and a lone arrow
+    between two words keeps its word ("đến" from the SDK, "to" in English).
+    """
+
+    matches = list(_STEP_SEPARATOR.finditer(text))
+    if not matches:
+        return text
+    kinds = [match.lastgroup for match in matches]
+    out: list[str] = []
+    cursor = 0
+    for index, match in enumerate(matches):
+        kind = kinds[index]
+        segment_start = matches[index - 1].end() if index else 0
+        segment_end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        before = text[segment_start : match.start()]
+        after = text[match.end() : segment_end]
+        previous, following = _side_token(before, last=True), _side_token(after, last=False)
+        # A chain: the same kind of separator on either side of this one.
+        chained = (index and kinds[index - 1] == kind) or (
+            index + 1 < len(matches) and kinds[index + 1] == kind
+        )
+        replacement = match.group(0)
+        if kind == "gt":
+            if _is_word(previous) and _is_word(following):
+                replacement = ", "
+            elif chained and _STEP_WORD.search(before) and _STEP_WORD.search(after) and not (
+                previous.isdigit() and following.isdigit()
+            ):
+                # "Bước 1 > Bước 2 > Bước 3": a step is not always one word.
+                replacement = ", "
+        elif previous and following and not (previous[-1].isdigit() and following[0].isdigit()):
+            if kind == "spaced":
+                replacement = ", "
+            elif chained:
+                replacement = ", "
+            elif speech_language(language) == "en":
+                replacement = " to "
+            else:
+                # The SDK says "đến" for "→" and drops the rarer glyphs.
+                replacement = _EXOTIC_ARROWS.sub(" → ", match.group(0))
+        out.append(text[cursor : match.start()])
+        out.append(replacement)
+        cursor = match.end()
+    out.append(text[cursor:])
+    return "".join(out)
+
+
 # Vietnamese abbreviations the voice SDK's own normaliser leaves half-done,
 # measured on sea-g2p 0.9.1 (15/10): "ThS. Trần B" came out "thạc sĩ. trần
 # bê" and "TP. Đà Nẵng" "thành phố. đà nẵng" - a full stop in mid-sentence,
@@ -521,6 +611,31 @@ _EN_COLON_PAIR = re.compile(r"(?<![\d:])(\d+):(\d+)(?![\d:])")
 _EN_DASH_RANGE = re.compile(r"(\d)\s*[–—]\s*(?=\d)")
 # A hyphen joins too much to be read as "to" in general - "2024-05-01",
 # "COVID-19", "555-1234", a 2-1 score - so only a span of YEARS is a range.
+# Kokoro's G2P has no word for a comparison sign and drops it: "5 > 3" was
+# "five three". Read as words when a number follows ("> 100", "5 > 3") or a
+# one-letter variable stands on each side ("x >= y"); "<b>" and anything
+# else is left as it was.
+_EN_COMPARISON_WORDS = {
+    ">=": "greater than or equal to", "≥": "greater than or equal to",
+    "<=": "less than or equal to", "≤": "less than or equal to",
+    ">": "greater than", "<": "less than", "≠": "not equal to", "!=": "not equal to",
+}
+_EN_COMPARISON = re.compile(r"\s*(>=|<=|!=|[≥≤≠<>])\s*")
+_EN_OPERAND_BEFORE = re.compile(r"(?:\d|(?<!\w)[A-Za-z])$")
+_EN_OPERAND_AFTER = re.compile(r"^(?:[-−]?\d|[A-Za-z](?![\w<>]))")
+_NUMBER_AFTER = re.compile(r"^[-−]?\d")
+
+
+def _comparison(match: re.Match[str]) -> str:
+    before, after = match.string[: match.start()], match.string[match.end() :]
+    number_after = bool(_NUMBER_AFTER.match(after))
+    variables = bool(_EN_OPERAND_AFTER.match(after) and _EN_OPERAND_BEFORE.search(before))
+    if number_after or variables:
+        lead = " " if before.strip() else ""
+        return f"{lead}{_EN_COMPARISON_WORDS[match.group(1)]} "
+    return match.group(0)
+
+
 _EN_YEAR_RANGE = re.compile(r"(?<![\d-])(1[5-9]\d\d|20\d\d)-(\d{4}|\d{2})(?![\d-])")
 
 
@@ -564,6 +679,7 @@ def speak_english_forms(text: str) -> str:
         spoken,
     )
     spoken = _EN_DASH_RANGE.sub(lambda m: f"{m.group(1)} to ", spoken)
+    spoken = _EN_COMPARISON.sub(_comparison, spoken)
     return _EN_YEAR_RANGE.sub(lambda m: f"{m.group(1)} to {m.group(2)}", spoken)
 
 
@@ -1056,6 +1172,10 @@ def speakable_text(
         # the mark stripper would leave "100m" (RE-PLAY-028).
         spoken = _vi_unit_powers(spoken)
     spoken = drop_note_marks(spoken)
+    if kind != "preformatted":
+        # Before the language forms: "5 > 3" must still be a comparison when
+        # English turns it into words, and a breadcrumb never reaches them.
+        spoken = speak_step_separators(spoken, language)
     if citations:
         # `citations` says the in-text ones may go too - the reader's
         # `note_reading` is anything but "full" (16/09).
