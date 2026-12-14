@@ -30,6 +30,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { text, type TextKey } from "../i18n";
 import { IconButton, LAYER_GAP, SelectButton, Surface } from "./controls";
+import { placeLayer } from "./anchor";
 import { FavoriteButton } from "./FavoriteButton";
 import { CheckIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Presence } from "./motion";
@@ -117,13 +118,19 @@ export function VoicePicker({
       const box = layer.current;
       const at = trigger.current?.getBoundingClientRect();
       if (!box || !at) return;
-      const width = box.offsetWidth;
       const height = box.scrollHeight;
-      const left = Math.min(Math.max(at.right - width, MARGIN), Math.max(MARGIN, window.innerWidth - width - MARGIN));
-      const below = window.innerHeight - at.bottom - LAYER_GAP - MARGIN;
-      const above = at.top - LAYER_GAP - MARGIN;
-      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: below, side: "below" }); return; }
-      if (height <= above) { setPlace({ left, top: at.top - LAYER_GAP - height, maxHeight: above, side: "above" }); return; }
+      // The same rule as every menu (`placeLayer`): below, or above when
+      // only that side holds the whole list.
+      const beside = placeLayer({
+        anchor: at,
+        width: box.offsetWidth,
+        height,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        gap: LAYER_GAP,
+        margin: MARGIN,
+      });
+      const { left } = beside;
+      if (beside.fits) { setPlace({ left, top: beside.top, maxHeight: beside.maxHeight, side: beside.side }); return; }
       // Neither side holds the whole list (a short window: the panel stands
       // on the footer). Over the button, then, the way the Mac's own pop-up
       // opens - the voice in use level with it - rather than a list that
