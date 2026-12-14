@@ -16,10 +16,12 @@ và người nghe phải chờ bao lâu cho câu đầu tiên. Bộ đo chạy �
 
 Bộ câu thử nằm trong `corpus.py`: câu sách thật, dài ngắn lẫn lộn.
 
-## Cách 1 (nên dùng): Modal, không cần thẻ
+## Cách 1 (nên dùng): Modal
 
-Gói Starter của Modal có 30 USD miễn phí mỗi tháng, không cần thẻ; hết hạn mức thì
-máy dừng chứ không trừ tiền. Cả lượt đo (T4, L4, A10, L40S và CPU 8 nhân) tốn
+Gói Starter của Modal có 30 USD miễn phí mỗi tháng. Máy CPU chạy được không cần thẻ,
+nhưng máy GPU chỉ chạy khi tài khoản đã gắn thẻ (tiền vẫn trừ vào 30 USD miễn phí
+trước; nên đặt spend limit thấp, ví dụ 5 USD). Chưa có thẻ thì chỉ đo CPU:
+`BENCH_CPU_ONLY=1 uv run --with modal modal run scripts/cloud_bench/modal_bench.py --only CPU`. Cả lượt đo (T4, L4, A10, L40S và CPU 8 nhân) tốn
 chừng 1–3 USD trong hạn mức đó.
 
 1. Đăng ký tại https://modal.com bằng tài khoản GitHub.

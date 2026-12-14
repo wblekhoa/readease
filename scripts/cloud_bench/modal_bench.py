@@ -13,6 +13,7 @@ Results land in scripts/cloud_bench/results/ as JSON plus a summary table.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import modal
@@ -80,24 +81,34 @@ def _gpu_args(gpu: str) -> list[str]:
     ]
 
 
-@app.function(gpu="T4", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
-def bench_t4() -> list[dict]:
-    return _run(_gpu_args("T4"))
+# Modal refuses the whole app when it declares a GPU function and the account
+# has no payment method, even if only the CPU function is called. Without a
+# card: BENCH_CPU_ONLY=1 ... modal_bench.py --only CPU
+CPU_ONLY = os.environ.get("BENCH_CPU_ONLY") == "1"
+TARGETS: dict = {}
+
+if not CPU_ONLY:
+
+    @app.function(gpu="T4", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
+    def bench_t4() -> list[dict]:
+        return _run(_gpu_args("T4"))
 
 
-@app.function(gpu="L4", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
-def bench_l4() -> list[dict]:
-    return _run(_gpu_args("L4"))
+    @app.function(gpu="L4", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
+    def bench_l4() -> list[dict]:
+        return _run(_gpu_args("L4"))
 
 
-@app.function(gpu="A10", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
-def bench_a10() -> list[dict]:
-    return _run(_gpu_args("A10"))
+    @app.function(gpu="A10", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
+    def bench_a10() -> list[dict]:
+        return _run(_gpu_args("A10"))
 
 
-@app.function(gpu="L40S", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
-def bench_l40s() -> list[dict]:
-    return _run(_gpu_args("L40S"))
+    @app.function(gpu="L40S", cpu=CORES, memory=MEM_GIB * 1024, timeout=1800, volumes={"/cache": models})
+    def bench_l40s() -> list[dict]:
+        return _run(_gpu_args("L40S"))
+
+    TARGETS.update({"T4": bench_t4, "L4": bench_l4, "A10": bench_a10, "L40S": bench_l40s})
 
 
 @app.function(cpu=CPU_ONLY_CORES, memory=MEM_GIB * 1024, timeout=2400, volumes={"/cache": models})
@@ -110,7 +121,7 @@ def bench_cpu() -> list[dict]:
     ])
 
 
-TARGETS = {"T4": bench_t4, "L4": bench_l4, "A10": bench_a10, "L40S": bench_l40s, "CPU": bench_cpu}
+TARGETS["CPU"] = bench_cpu
 
 
 @app.local_entrypoint()
