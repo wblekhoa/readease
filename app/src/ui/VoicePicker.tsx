@@ -38,6 +38,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { text } from "../i18n";
 import { IconButton, LAYER_GAP, SearchField, SelectButton, Surface } from "./controls";
+import { placeLayer } from "./anchor";
 import { FavoriteButton } from "./FavoriteButton";
 import { CheckIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Presence } from "./motion";
@@ -138,15 +139,27 @@ export function VoicePicker({
       const box = layer.current;
       const at = trigger.current?.getBoundingClientRect();
       if (!box || !at) return;
-      const width = box.offsetWidth;
       const limit = MAX_LAYER * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       const height = Math.min(box.scrollHeight, limit);
       if (!searchingNow.current) floor.current = height;
-      const left = Math.min(Math.max(at.right - width, MARGIN), Math.max(MARGIN, window.innerWidth - width - MARGIN));
-      const below = window.innerHeight - at.bottom - LAYER_GAP - MARGIN;
-      const above = at.top - LAYER_GAP - MARGIN;
-      if (height <= below) { setPlace({ left, top: at.bottom + LAYER_GAP, maxHeight: Math.min(below, limit), floor: floor.current, side: "below" }); return; }
-      if (height <= above) { setPlace({ left, bottom: window.innerHeight - at.top + LAYER_GAP, maxHeight: Math.min(above, limit), floor: floor.current, side: "above" }); return; }
+      // The same rule as every menu (`placeLayer`): below, or above when
+      // only that side holds the whole list.
+      const beside = placeLayer({
+        anchor: at,
+        width: box.offsetWidth,
+        height,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        gap: LAYER_GAP,
+        margin: MARGIN,
+      });
+      const { left } = beside;
+      if (beside.fits) {
+        const maxHeight = Math.min(beside.maxHeight, limit);
+        // Above, it hangs from the button by `bottom`: a shorter list keeps its foot there.
+        const hung = beside.side === "above" ? { bottom: window.innerHeight - at.top + LAYER_GAP } : { top: beside.top };
+        setPlace({ left, ...hung, maxHeight, floor: floor.current, side: beside.side });
+        return;
+      }
       // Neither side holds the whole list (a short window: the panel stands
       // on the footer). Over the button, then, the way the Mac's own pop-up
       // opens - the voice in use level with it - rather than a list that

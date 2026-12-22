@@ -136,8 +136,10 @@ Track. This is the website only; the app sends nothing of the kind.
 
 ## Outside AI voices (off unless you turn them on)
 
-ReadEase can read with a paid voice from OpenAI or ElevenLabs, on **your own
-account and your own key**. This is the one place where the text you are
+ReadEase can read with a paid voice from ElevenLabs, on **your own
+account and your own key**. (OpenAI voices were removed in 0.1.28, ahead of
+OpenAI switching their speech models off on 6 January 2027; a saved OpenAI
+voice or key sends nothing.) This is the one place where the text you are
 reading leaves this Mac, so it is worth being exact about what does and does
 not happen.
 

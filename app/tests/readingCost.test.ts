@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buttonCost, costPhrase, formatCount, formatUsd, isPaidVoice, providerOf, readingScope, PROVIDERS, SCOPES, type Estimate } from "../src/ui/readingCost.ts";
+import { buttonCost, costPhrase, formatCount, formatUsd, isPaidVoice, providerLabel, providerOf, readingScope, PROVIDERS, SCOPES, type Estimate } from "../src/ui/readingCost.ts";
 import { setLanguage } from "../src/i18n.ts";
 
 // These cases are written in Vietnamese, and the interface now starts in
@@ -81,8 +81,19 @@ test("a voice says which provider it belongs to, or that it belongs to none", ()
 test("each provider names the settings key its credential lives under", () => {
   assert.deepEqual(
     PROVIDERS.map((provider) => provider.settingsKey),
-    ["openai_api_key", "elevenlabs_api_key"],
+    ["elevenlabs_api_key"],
   );
+});
+
+/* OpenAI removes every speech model on 2027-01-06 (owner's decision 14/12:
+   stop offering it). No key field, no first-run count - but its ids, which a
+   book or the settings still hold, are still recognised and still named. */
+test("a retired provider is recognised and named but never offered a key", () => {
+  assert.equal(PROVIDERS.some((provider) => provider.id === "openai"), false);
+  assert.equal(providerOf("openai:gpt-4o-mini-tts:alloy"), "openai");
+  assert.equal(providerLabel("openai"), "OpenAI");
+  assert.equal(providerLabel("elevenlabs"), "ElevenLabs");
+  assert.equal(providerLabel(null), undefined);
 });
 
 /* Money and counts in the reader's language (27/09): the English

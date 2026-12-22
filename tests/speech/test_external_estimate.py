@@ -108,6 +108,30 @@ class EstimateTests(unittest.TestCase):
         self.assertEqual(result.units, 1200)
         self.assertEqual(result.unit, "credits")
 
+    def test_eleven_v4_is_offered_and_priced_by_the_credit(self) -> None:
+        # ElevenLabs' audiobook model (28/09). A model with no row here is
+        # one the settings cannot offer and a voice id the route refuses, so
+        # the row IS the offer. Twice v4 Turbo, as the API list prices are.
+        price = price_for("eleven_v4")
+        turbo = price_for("eleven_v4_turbo")
+        assert price is not None and turbo is not None
+        self.assertEqual(price.provider, "elevenlabs")
+        self.assertEqual(price.billing, "counted")
+        self.assertAlmostEqual(price.usd_per_1k_chars, 2 * turbo.usd_per_1k_chars)
+        from vieneu_reader.headless import server
+
+        self.assertEqual(
+            server.chosen_model("elevenlabs", {"elevenlabs_model": "eleven_v4"}),
+            "eleven_v4",
+        )
+        # The default since 14/12 (owner: the best voice, not the cheaper).
+        self.assertEqual(server.chosen_model("elevenlabs", {}), "eleven_v4")
+        # Turbo stays on offer and priced, so voices saved with it still read.
+        self.assertEqual(
+            server.chosen_model("elevenlabs", {"elevenlabs_model": "eleven_v4_turbo"}),
+            "eleven_v4_turbo",
+        )
+
     def test_a_token_billed_voice_offers_no_unit_count_to_print(self) -> None:
         # OpenAI bills tokens of GENERATED AUDIO. Handing back the character
         # count under the word "tokens" would be a number the reader could

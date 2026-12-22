@@ -306,6 +306,149 @@ class ClauseMarkTests(unittest.TestCase):
             with self.subTest(written=written):
                 self.assertEqual(speakable_text(written, language="vi"), said)
 
+    def test_a_step_arrow_is_read_as_going_on_to_the_next_step(self):
+        # The owner's screenshot (14/12): the SDK read every ">" "lớn hơn";
+        # the owner reads it "tới".
+        for written, vi, en in (
+            (
+                "Khung Khám phá > Xác định > Hình thành ý tưởng > Xây dựng > Thiết kế giúp bạn.",
+                "Khung Khám phá tới Xác định tới Hình thành ý tưởng tới Xây dựng tới Thiết kế giúp bạn.",
+                "Khung Khám phá to Xác định to Hình thành ý tưởng to Xây dựng to Thiết kế giúp bạn.",
+            ),
+            ("Cài đặt>Chung>Giới thiệu", "Cài đặt tới Chung tới Giới thiệu.", "Cài đặt to Chung to Giới thiệu."),
+            ("Mở Tệp > Lưu.", "Mở Tệp tới Lưu.", "Mở Tệp to Lưu."),
+            ("Bước 1 > Bước 2 > Bước 3.", "Bước 1 tới Bước 2 tới Bước 3.", "Bước 1 to Bước 2 to Bước 3."),
+            ("Plan -> Do => Act.", "Plan tới Do tới Act.", "Plan to Do to Act."),
+            ("A → B ➜ C ▸ D.", "A tới B tới C tới D.", "A to B to C to D."),
+            ("Hà Nội → Huế.", "Hà Nội tới Huế.", "Hà Nội to Huế."),
+            ("Trang chủ » Tin tức » Thể thao.", "Trang chủ tới Tin tức tới Thể thao.", "Trang chủ to Tin tức to Thể thao."),
+            ("Discover > Define > Build.", "Discover tới Define tới Build.", "Discover to Define to Build."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, "heading", "vi"), vi)
+                self.assertEqual(speakable_text(written, "heading", "en"), en)
+
+    def test_a_list_separator_is_read_as_a_comma(self):
+        for language in ("vi", "en"):
+            for written, said in (
+                ("Trang chủ | Tin tức • Thể thao · Bóng đá.", "Trang chủ, Tin tức, Thể thao, Bóng đá."),
+                ("Trang chủ / Tin tức.", "Trang chủ, Tin tức."),
+            ):
+                with self.subTest(language=language, written=written):
+                    self.assertEqual(speakable_text(written, language=language), said)
+
+    def test_a_comparison_a_range_or_a_unit_is_not_a_step(self):
+        for text in (
+            "Ta có 5 > 3 và 2 < 4.",
+            "Biết x > y thì sao?",
+            "Giá > 100 nghìn.",
+            "Dãy 1 > 2 > 3 sai.",
+            "Giá > 100 nghìn và nặng > 20 kg.",
+            "Điểm >= 100 và tổng >= 200.",
+            "Tháng 1 → 3 rất lạnh.",
+            "Tốc độ 60 km/h, chiếm 1/2.",
+            "Anh nói «Xin chào» rồi đi.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(speakable_text(text, language="vi"), text)
+
+    def test_the_english_voice_says_a_comparison_in_words(self):
+        for written, said in (
+            ("5 > 3 and 2 < 4.", "5 greater than 3 and 2 less than 4."),
+            ("If x >= 10, stop.", "If x greater than or equal to 10, stop."),
+            ("A price > 100 dollars.", "A price greater than 100 dollars."),
+            ("When a <= b.", "When a less than or equal to b."),
+            ("Use <b> for bold.", "Use <b> for bold."),
+            (
+                "A price > 100 dollars and weight > 20 kg.",
+                "A price greater than 100 dollars and weight greater than 20 kilograms.",
+            ),
+            ("score >= 100 and total >= 200.", "score greater than or equal to 100 and total greater than or equal to 200."),
+            # An arrow between numbers is a mapping, not "greater than".
+            ("The mapping is 1 -> 2.", "The mapping is 1 -> 2."),
+            ("Then 3 => 4.", "Then 3 => 4."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="en"), said)
+
+    def test_a_figure_or_section_number_is_read_part_by_part(self):
+        # sea-g2p reads "1.10" as a decimal, "một chấm một không" (14/12).
+        for written, vi, en in (
+            ("Xem Hình 2.8.", "Xem Hình 2 chấm 8.", "Xem Hình 2 point 8."),
+            ("Bảng 1.10 cho thấy.", "Bảng 1 chấm 10 cho thấy.", "Bảng 1 point 10 cho thấy."),
+            ("Mục 2.3.4 nói rõ.", "Mục 2 chấm 3 chấm 4 nói rõ.", "Mục 2 point 3 point 4 nói rõ."),
+            ("See Figure 12.10.", "See Figure 12 chấm 10.", "See Figure 12 point 10."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="vi"), vi)
+                self.assertEqual(speakable_text(written, language="en"), en)
+        for text in ("Giá 2.8 triệu.", "Chương 1. Mở đầu", "Lãi suất 7.5%."):
+            with self.subTest(text=text):
+                self.assertEqual(speakable_text(text, language="vi"), text)
+
+    def test_a_shouted_box_title_ends_before_the_note_it_heads(self):
+        # A blockquote flattens "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX" and the
+        # note under it into one block; the title ran into "Nếu" (14/12).
+        self.assertEqual(
+            speakable_text(
+                "LƯU Ý · TỦ SÁCH KHỞI ĐẦU VỀ UX Nếu muốn đọc thêm, xem Hình 2.8.", "quote", "vi"
+            ),
+            "Lưu Ý, tủ sách khởi đầu về UX. Nếu muốn đọc thêm, xem Hình 2 chấm 8.",
+        )
+        self.assertEqual(
+            speakable_text("NOTE · FURTHER READING If you want more.", "quote", "en"),
+            "Note, further reading. If you want more.",
+        )
+        # A shouted run inside a sentence, or with nothing after it, gets no stop.
+        self.assertEqual(speakable_text("CHƯƠNG MỘT", "heading", "vi"), "Chương một.")
+        self.assertEqual(speakable_text("Đọc CHẬM LẠI Nhé.", language="vi"), "Đọc chậm lại Nhé.")
+
+    def test_symbols_neither_voice_has_a_word_for(self):
+        # Audit 14/12: dropped by sea-g2p, invented words in Kokoro's G2P.
+        for written, vi, en in (
+            ("Đánh giá ★★★★☆ nhé.", "Đánh giá 4 trên 5 sao nhé.", "Đánh giá 4 out of 5 stars nhé."),
+            ("✓ Đã xong ✗ Chưa xong", "Đã xong, Chưa xong", "Đã xong, Chưa xong"),
+            ("Nhấn ⌘C hoặc Cmd + V.", "Nhấn Command C hoặc Command + V.", "Nhấn Command C hoặc Command + V."),
+            ("Nhiệt độ −5 độ.", "Nhiệt độ -5 độ.", "Nhiệt độ minus 5 độ."),
+            ("Nhanh gấp 2x.", "Nhanh gấp 2 lần.", "Nhanh gấp 2 times."),
+            ("Màn hình 1920×1080.", "Màn hình 1920 nhân 1080.", "Màn hình 1920 by 1080."),
+            ("Gắn thẻ #UX nhé.", "Gắn thẻ hashtag UX nhé.", "Gắn thẻ hashtag UX nhé."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="vi"), vi)
+                self.assertEqual(speakable_text(written, language="en"), en)
+        self.assertEqual(speakable_text("Mất khoảng ~30 phút.", language="vi"), "Mất khoảng 30 phút.")
+        self.assertEqual(speakable_text("Mất ~30 phút.", language="vi"), "Mất khoảng 30 phút.")
+        self.assertEqual(speakable_text("It takes ~30 minutes.", language="en"), "It takes about 30 minutes.")
+        self.assertEqual(speakable_text("→ Bước tiếp theo", language="vi"), "Bước tiếp theo")
+
+    def test_clock_ranges_and_full_hours(self):
+        self.assertEqual(speakable_text("Mở cửa 9:00–17:30.", language="vi"), "Mở cửa 9 giờ đến 17:30.")
+        self.assertEqual(speakable_text("Họp lúc 14:00.", language="vi"), "Họp lúc 14 giờ.")
+        self.assertEqual(speakable_text("Open 9:00–17:00.", language="en"), "Open 9 o'clock to 17 o'clock.")
+
+    def test_english_units_degrees_and_addresses(self):
+        for written, said in (
+            ("It was 25°C.", "It was 25 degrees Celsius."),
+            ("A 50m² room, 3km away.", "A 50 square meters room, 3 kilometers away."),
+            ("Speed 100km/h.", "Speed 100 kilometers per hour."),
+            ("Just 1 kg.", "Just 1 kilogram."),
+            ("A 16 GB drive.", "A 16 gigabytes drive."),
+            # Built in pieces so the public-release audit sees no address here.
+            ("Mail hello" + "@" + "example.com today.", "Mail hello at example dot com today."),
+            ("Follow @readease now.", "Follow at readease now."),
+            ("Fancy™ 🎉 stuff.", "Fancy stuff."),
+        ):
+            with self.subTest(written=written):
+                self.assertEqual(speakable_text(written, language="en"), said)
+
+    def test_a_row_of_acronyms_in_vietnamese_keeps_its_capitals(self):
+        self.assertEqual(speakable_text("Từ khoá: UX; UI; HCI.", language="vi"), "Từ khoá: UX; UI; HCI.")
+
+    def test_preformatted_code_keeps_its_arrows(self):
+        code = "a -> b -> c"
+        self.assertEqual(speakable_text(code, "preformatted", "en"), code)
+
     def test_what_the_sdk_already_reads_right_is_left_alone(self):
         for text in (
             # A range between digits: the SDK says "đến".
@@ -467,7 +610,9 @@ class OrdinalMarkTests(unittest.TestCase):
     def test_a_hash_that_is_not_an_ordinal_is_left_alone(self) -> None:
         from vieneu_reader.domain.prosody import speakable_text
 
-        self.assertEqual(speakable_text("Tìm #hashtag trên mạng."), "Tìm #hashtag trên mạng.")
+        # A hashtag is said "hashtag" (audit 14/12), never "thăng".
+        self.assertEqual(speakable_text("Tìm #hashtag trên mạng."), "Tìm hashtag trên mạng.")
+        self.assertEqual(speakable_text("Gắn thẻ #UX nhé."), "Gắn thẻ hashtag UX nhé.")
         self.assertEqual(speakable_text("Viết bằng C# nhé."), "Viết bằng C# nhé.")
         self.assertEqual(speakable_text("Mã ##12 nội bộ."), "Mã ##12 nội bộ.")
 

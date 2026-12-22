@@ -45,6 +45,11 @@ class ProjectContractTests(unittest.TestCase):
                 # Brought by vieneu already (14/11/2026); named because the
                 # VoxCPM2 voice spells Vietnamese numbers with it directly.
                 "sea-g2p==0.9.1",
+                # Brought by gradio already; named because cover import
+                # opens images with it directly, and so the 2026 security
+                # advisories (fixed in 13.0.0) cannot come back by way of
+                # a looser transitive pin.
+                "pillow>=13,<14",
             ],
         )
 

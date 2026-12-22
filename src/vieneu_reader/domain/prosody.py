@@ -284,33 +284,87 @@ def _is_shouted(token: str) -> bool:
     return len(letters) >= 2 and letters.isupper() and _has_vowel(letters)
 
 
+# A Vietnamese syllable ends in a vowel or c, ch, m, n, ng, nh, p, t. In
+# Vietnamese text, a two-letter capitals token that ends any other way - UX,
+# UF - is an acronym, not a shouted word: lowered, "UX" was read as one
+# syllable. Two letters only: "LOOK RIGHT" is still a shouted phrase.
+_VI_FINAL_LETTERS = frozenset("aeiouycghmnpt")
+
+
+def _is_kept_capital(token: str, vietnamese: bool = False) -> bool:
+    """Capitals that stay capitals inside a shouted run: a lone letter ("Ý"
+    in "LƯU Ý"), an abbreviation with no vowel (TP), an acronym (UX)."""
+
+    letters = _core_letters(token)
+    if not letters or not letters.isupper():
+        return False
+    if len(letters) == 1 or not _has_vowel(letters):
+        return True
+    return (
+        vietnamese
+        and len(letters) == 2
+        and letters.isascii()
+        and letters[-1].lower() not in _VI_FINAL_LETTERS
+    )
+
+
+def _starts_with_capital(token: str) -> bool:
+    return any(character.isalpha() for character in token) and next(
+        character for character in token if character.isalpha()
+    ).isupper()
+
+
 def unshout(text: str) -> str:
     """Lower the case of words written in capitals for emphasis.
 
     Set text and headings often arrive shouted - LOOK RIGHT, CHƯƠNG MỘT - and
     the voice reads capitals more slowly and less predictably than ordinary
     words. Only a run of at least two shouted words is touched, so a lone
-    acronym in a normal sentence keeps its capitals.
+    acronym in a normal sentence keeps its capitals; inside the run a lone
+    letter, an abbreviation or an acronym ("LƯU Ý", "VỀ UX") keeps them too.
+
+    A shouted run that opens the text and runs straight into a sentence is a
+    box title the book set on a line of its own - "LƯU Ý · TỦ SÁCH KHỞI ĐẦU
+    VỀ UX" over the note it heads, which a blockquote flattens into one
+    block (owner, 14/12). It ends with a full stop, or the voice reads the
+    title into the first word of the note with no rest at all.
     """
 
     tokens = text.split(" ")
-    shouted = [_is_shouted(token) for token in tokens]
+    vietnamese = any(not character.isascii() and character.isalpha() for character in text)
+    kept = [_is_kept_capital(token, vietnamese) for token in tokens]
+    shouted = [_is_shouted(token) and not kept[index] for index, token in enumerate(tokens)]
     result = list(tokens)
     start = 0
     while start < len(tokens):
-        if not shouted[start]:
+        if not (shouted[start] or kept[start]):
             start += 1
             continue
         end = start
-        while end < len(tokens) and shouted[end]:
+        while end < len(tokens) and (shouted[end] or kept[end]):
             end += 1
-        if end - start >= 2:
+        loud = sum(shouted[start:end])
+        # In Vietnamese text, a run of short ASCII words is a row of
+        # acronyms - "UX; UI; HCI", "AI ML" - not a shouted phrase; "LOOK
+        # RIGHT" is still lowered.
+        acronyms = vietnamese and all(
+            _core_letters(token).isascii() and len(_core_letters(token)) <= 3
+            for token in tokens[start:end]
+        )
+        if not acronyms and (loud >= 2 or (start == 0 and loud >= 1 and end - start >= 2)):
             for index in range(start, end):
-                result[index] = tokens[index].lower()
+                if shouted[index]:
+                    result[index] = tokens[index].lower()
             if start == 0:
                 # Ordinary prose still opens with a capital; a shouted heading
                 # should end up looking like a sentence, not like a whisper.
                 result[0] = _capitalise_first(result[0])
+                if (
+                    end < len(tokens)
+                    and _starts_with_capital(tokens[end])
+                    and result[end - 1][-1:].isalnum()
+                ):
+                    result[end - 1] += "."
         start = end
     return " ".join(result)
 
@@ -429,6 +483,205 @@ def speak_attached_dashes(text: str) -> str:
     return _ATTACHED_DASH.sub(comma, text)
 
 
+# Step and breadcrumb separators: "Khám phá > Xác định > Hình thành ý tưởng",
+# "Lên kế hoạch → Làm → Kiểm tra", "Trang chủ | Tin tức". Measured on sea-g2p
+# 0.9.1 (14/12): ">" came out "lớn hơn" at every step, "A -> B" "a sang bê",
+# and "»", "|", "•", "➜", "▸", "⟶" were dropped with no pause at all, so the
+# steps ran together; "·" was read "nhân". Kokoro's G2P drops all of them,
+# and reads "5 > 3" as "five three".
+#
+# Between words, a ">" or an arrow is a step forward and is read "tới" ("to"
+# in English), the owner's own reading (14/12): "khám phá tới xác định tới
+# hình thành ý tưởng". A list separator ("|", "•", "·", a spaced "/") is
+# read as a comma, the short rest a reader gives a list. A ">" with a number
+# or a one-letter variable beside it ("5 > 3", "x > y", "giá > 100 nghìn")
+# is a comparison and is left to the SDK, which says "lớn hơn"; English says
+# "greater than" in `speak_english_forms`.
+_STEP_ARROW = r"-{1,2}>|={1,2}>|[→⟶⟹➔➜➝➞➡⮕⇨⇾▸▶►]"
+_STEP_SEPARATOR = re.compile(
+    rf"(?P<arrow>\s*(?:{_STEP_ARROW})\s*|\s+[»›]\s+)"
+    # Not the ">" of ">=", "<>", "->" or "=>": those are comparisons or arrows.
+    r"|(?P<gt>\s*(?<![-=<>])>{1,2}(?![=>])\s*)"
+    # Only as spaced separators: "«Chào»", "km/h", "a|b" and the middle dot
+    # of "kg·m" stay what they are.
+    r"|(?P<list>\s+[|•·/]\s+)"
+)
+_STEP_WORDS = {"vi": "tới", "en": "to"}
+_STEP_WORD = re.compile(r"[^\W\d_]{2,}")
+_STEP_EDGE = "\"'“”‘’«»()[]{}*_"
+
+
+def _side_token(side: str, *, last: bool) -> str:
+    tokens = side.split()
+    if not tokens:
+        return ""
+    return (tokens[-1] if last else tokens[0]).strip(_STEP_EDGE)
+
+
+def _is_word(token: str) -> bool:
+    """A word of two letters or more: not "5", not "x", not "100"."""
+
+    return bool(token) and not any(c.isdigit() for c in token) and bool(
+        _STEP_WORD.search(token)
+    )
+
+
+def speak_step_separators(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
+    """'Khám phá > Xác định' → 'Khám phá tới Xác định'; 'A | B' → 'A, B'.
+
+    For both voices ("to" in English); '5 > 3' and 'x > y' stay comparisons.
+    """
+
+    matches = list(_STEP_SEPARATOR.finditer(text))
+    if not matches:
+        return text
+    step = f" {_STEP_WORDS[speech_language(language)]} "
+    out: list[str] = []
+    cursor = 0
+    for index, match in enumerate(matches):
+        kind = match.lastgroup
+        segment_start = matches[index - 1].end() if index else 0
+        segment_end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        before = text[segment_start : match.start()]
+        after = text[match.end() : segment_end]
+        previous, following = _side_token(before, last=True), _side_token(after, last=False)
+        replacement = match.group(0)
+        if kind == "gt":
+            chained = any(
+                0 <= other < len(matches) and matches[other].lastgroup == "gt"
+                for other in (index - 1, index + 1)
+            )
+            if _is_word(previous) and _is_word(following):
+                replacement = step
+            elif chained and _STEP_WORD.search(before) and _is_word(following):
+                # "Bước 1 > Bước 2 > Bước 3": a step is not always one word.
+                # A number after the sign is still a comparison, chained or
+                # not: "giá > 100 nghìn và nặng > 20 kg".
+                replacement = step
+        elif kind == "arrow" and not before.strip() and index == 0 and following:
+            # "→ Bước tiếp theo": an arrow opening a line is a bullet, not
+            # "đến" (audit 14/12).
+            replacement = ""
+        elif previous and following and not (previous[-1].isdigit() and following[0].isdigit()):
+            # "Tháng 1 → 3" is a range the SDK reads "đến"; it stays.
+            replacement = step if kind == "arrow" else ", "
+        out.append(text[cursor : match.start()])
+        out.append(replacement)
+        cursor = match.end()
+    out.append(text[cursor:])
+    return "".join(out)
+
+
+# A figure, table or section number: "Hình 2.8", "Bảng 1.10", "Mục 2.3.4",
+# "Figure 12.10". sea-g2p 0.9.1 reads the part after the dot digit by digit,
+# as a decimal (14/12): "Bảng 1.10" came out "một chấm một không", and
+# "Hình 12.10" "mười hai chấm một không". Kokoro reads "1.10" as "one point
+# one zero". The parts are numbers in their own right, so each is said as
+# one: "một chấm mười", "one point ten". Only after a label word, so a price
+# ("2.8 triệu") or a decimal is left alone.
+_NUMBERED_LABEL = re.compile(
+    r"(?<![\w])(?P<label>hình|ảnh|bảng|biểu đồ|sơ đồ|minh họa|mục|chương|phần|phụ lục|ví dụ|"
+    r"figure|fig\.|table|section|chapter|appendix|example|equation)"
+    r"(?P<gap>\s+)(?P<number>\d{1,3}(?:\.\d{1,3})+)(?![\d.]\d|,\d)",
+    re.IGNORECASE,
+)
+_NUMBER_DOT = {"vi": " chấm ", "en": " point "}
+
+
+def speak_numbered_labels(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
+    """'Bảng 1.10' → 'Bảng 1 chấm 10'; 'Figure 2.10' → 'Figure 2 point 10'."""
+
+    dot = _NUMBER_DOT[speech_language(language)]
+    return _NUMBERED_LABEL.sub(
+        lambda m: m.group("label") + m.group("gap") + dot.join(m.group("number").split(".")),
+        text,
+    )
+
+
+# Symbols neither voice has a word for, found by an audit of everyday book
+# and web text through both voices (14/12). sea-g2p drops "✓", "✗", "★",
+# "⌘" and the Unicode minus silently ("−5°C" came out "năm độ"); Kokoro's
+# G2P has no entry for them either and its fallback invents a word, "ˈɛks",
+# for each. "~30 phút" became "khoảng khoảng", "2x" "hai ích", and "#UX"
+# "thăng UX". Each is said the way a reader says it, in the voice's language.
+_STAR_RATING = re.compile(r"[★☆]{2,10}")
+_CHECK_MARK = re.compile(r"\s*[✓✔☑✅✗✘☒❌]\uFE0F?\s*")
+_KEY_GLYPHS = {"⌘": "Command", "⌥": "Option", "⇧": "Shift", "⌃": "Control"}
+_KEY_GLYPH = re.compile(r"\s*([⌘⌥⇧⌃])\s*")
+_KEY_WORDS = re.compile(r"(?<![\w])(Cmd|Ctrl)(?![\w])")
+_UNICODE_MINUS = re.compile(r"(?<![\w])−(?=\d)")
+_TIMES = re.compile(r"(?<=\d)\s?[x×](?=[\s.,;:!?)]|$)")
+_BY = re.compile(r"(?<=\d)\s?[x×]\s?(?=\d)")
+_TILDE = re.compile(r"(?P<word>\b\w+\s+)?~\s?(?=\d)")
+_TILDE_WORDS = {
+    "vi": ("khoảng", {"khoảng", "chừng", "tầm", "độ", "cỡ", "gần", "xấp xỉ"}),
+    "en": ("about", {"about", "around", "approximately", "roughly", "nearly", "some"}),
+}
+_HASHTAG = re.compile(r"(?<![\w#&])#(?=[^\W\d_])")
+_SYMBOL_WORDS = {
+    "vi": {"stars": "{n} trên {total} sao", "times": " lần", "by": " nhân ", "minus": "-"},
+    "en": {"stars": "{n} out of {total} stars", "times": " times", "by": " by ", "minus": "minus "},
+}
+
+
+# What is still a pictograph after `speak_symbols` - an emoji, a dingbat, a
+# "™" - goes before the English G2P, whose fallback otherwise invents a word
+# for it ("ˈɛks"). The Vietnamese SDK already drops these on its own.
+def drop_unspoken_symbols(text: str) -> str:
+    """Pictographs out of what the English voice is asked to say."""
+
+    kept = []
+    for character in text:
+        category = unicodedata.category(character)
+        if category in ("So", "Co", "Cs") or character in "\uFE0F\u200D":
+            if character == "©":
+                kept.append(" copyright ")
+            else:
+                kept.append(" ")
+            continue
+        kept.append(character)
+    return re.sub(r"[ ]{2,}", " ", "".join(kept)).strip()
+
+
+def speak_symbols(text: str, language: str = DEFAULT_SPEECH_LANGUAGE) -> str:
+    """'★★★★☆' → '4 trên 5 sao', '2x' → '2 lần', '~30' → 'khoảng 30',
+    '⌘C' → 'Command C', '#UX' → 'hashtag UX', '✓ Xong ✗ Chưa' → 'Xong, Chưa'."""
+
+    language = speech_language(language)
+    words = _SYMBOL_WORDS[language]
+
+    def stars(match: re.Match[str]) -> str:
+        run = match.group(0)
+        return words["stars"].format(n=run.count("★"), total=len(run))
+
+    def check(match: re.Match[str]) -> str:
+        before = match.string[: match.start()].rstrip()
+        after = match.string[match.end() :]
+        if not before or not after.strip() or before[-1] in ".,;:!?…":
+            return " " if before and after.strip() else ""
+        return ", "
+
+    def tilde(match: re.Match[str]) -> str:
+        said, already = _TILDE_WORDS[language]
+        word = match.group("word") or ""
+        if word.strip().lower() in already:
+            return word
+        return f"{word}{said} "
+
+    spoken = _STAR_RATING.sub(stars, text)
+    spoken = _CHECK_MARK.sub(check, spoken)
+    if _KEY_GLYPH.search(spoken):
+        spoken = _KEY_GLYPH.sub(lambda m: f" {_KEY_GLYPHS[m.group(1)]} ", spoken).strip()
+    spoken = _KEY_WORDS.sub(lambda m: "Command" if m.group(1) == "Cmd" else "Control", spoken)
+    spoken = _UNICODE_MINUS.sub(words["minus"], spoken)
+    spoken = _BY.sub(words["by"], spoken)
+    spoken = _TIMES.sub(words["times"], spoken)
+    spoken = _TILDE.sub(tilde, spoken)
+    return _HASHTAG.sub(
+        lambda m: "" if spoken[m.end() :].lower().startswith("hashtag") else "hashtag ", spoken
+    )
+
+
 # Vietnamese abbreviations the voice SDK's own normaliser leaves half-done,
 # measured on sea-g2p 0.9.1 (15/10): "ThS. Trần B" came out "thạc sĩ. trần
 # bê" and "TP. Đà Nẵng" "thành phố. đà nẵng" - a full stop in mid-sentence,
@@ -465,6 +718,13 @@ _VI_DOLLAR_SIGN = re.compile(r"\$\s?(\d+(?:[.,]\d+)*(?:\s*(?:nghìn|triệu|tỷ
 _VI_USD_AFTER_AMOUNT = re.compile(r"(\d+(?:[.,]\d+)*(?:\s*(?:nghìn|triệu|tỷ))?)\s*USD\b")
 
 
+# "9:00–17:00" came out "chín giờ không phút mười bảy giờ không phút" (audit
+# 14/12): the dash between two clock times was dropped, and every full hour
+# took a "không phút". A full hour is said "9 giờ"; a range gets its "đến".
+_VI_CLOCK_RANGE = re.compile(r"(?<![\d:])(\d{1,2}:\d{2})\s*[–—-]\s*(?=\d{1,2}:\d{2}(?![\d:]))")
+_VI_FULL_HOUR = re.compile(r"(?<![\d:.,])([01]?\d|2[0-3]):00(?![\d:])")
+
+
 def _vi_unit_powers(text: str) -> str:
     return _VI_UNIT_POWER.sub(lambda m: m.group(1) + ("2" if m.group(2) == "²" else "3"), text)
 
@@ -487,6 +747,8 @@ def speak_vietnamese_abbreviations(text: str) -> str:
     text = _VI_CITATION.sub(lambda m: _VI_CITATION_WORDS[m.group(1).lower()], text)
     text = _VI_HANOI_IMPRINT.sub("Hà Nội:", text)
     text = _vi_unit_powers(text)
+    text = _VI_CLOCK_RANGE.sub(r"\1 đến ", text)
+    text = _VI_FULL_HOUR.sub(r"\1 giờ", text)
     text = _VI_HOUR_RANGE.sub(r"\1 đến ", text)
     text = _VI_WEEKDAY_RUN.sub(_weekday_run, text)
     text = _VI_DOLLAR_SIGN.sub(r"\1 đô la", text)
@@ -521,7 +783,85 @@ _EN_COLON_PAIR = re.compile(r"(?<![\d:])(\d+):(\d+)(?![\d:])")
 _EN_DASH_RANGE = re.compile(r"(\d)\s*[–—]\s*(?=\d)")
 # A hyphen joins too much to be read as "to" in general - "2024-05-01",
 # "COVID-19", "555-1234", a 2-1 score - so only a span of YEARS is a range.
+# Kokoro's G2P has no word for a comparison sign and drops it: "5 > 3" was
+# "five three". Read as words when a number follows ("> 100", "5 > 3") or a
+# one-letter variable stands on each side ("x >= y"); "<b>" and anything
+# else is left as it was.
+_EN_COMPARISON_WORDS = {
+    ">=": "greater than or equal to", "≥": "greater than or equal to",
+    "<=": "less than or equal to", "≤": "less than or equal to",
+    ">": "greater than", "<": "less than", "≠": "not equal to", "!=": "not equal to",
+}
+# Not the ">" of an arrow ("1 -> 2", "=>"), which is a mapping, not "greater".
+_EN_COMPARISON = re.compile(r"\s*(?<![-=<>])(>=|<=|!=|[≥≤≠<>])(?![>=])\s*")
+_EN_OPERAND_BEFORE = re.compile(r"(?:\d|(?<!\w)[A-Za-z])$")
+_EN_OPERAND_AFTER = re.compile(r"^(?:[-−]?\d|[A-Za-z](?![\w<>]))")
+_NUMBER_AFTER = re.compile(r"^[-−]?\d")
+
+
+def _comparison(match: re.Match[str]) -> str:
+    before, after = match.string[: match.start()], match.string[match.end() :]
+    number_after = bool(_NUMBER_AFTER.match(after))
+    variables = bool(_EN_OPERAND_AFTER.match(after) and _EN_OPERAND_BEFORE.search(before))
+    if number_after or variables:
+        lead = " " if before.strip() else ""
+        return f"{lead}{_EN_COMPARISON_WORDS[match.group(1)]} "
+    return match.group(0)
+
+
 _EN_YEAR_RANGE = re.compile(r"(?<![\d-])(1[5-9]\d\d|20\d\d)-(\d{4}|\d{2})(?![\d-])")
+
+
+# Units, degrees and squares the G2P turned into invented words (audit
+# 14/12): "3km" was ˈɛkm, "100km/h" ˈækmˌɛm, "25°C" ˈæksˌis, and "50m²" lost
+# its square to the footnote-mark stripper. A bare "m" is left alone: after a
+# number it is as often minutes as metres.
+_EN_UNIT_WORDS = {
+    "km/h": "kilometers per hour", "kph": "kilometers per hour", "mph": "miles per hour",
+    "km": "kilometers", "kg": "kilograms", "cm": "centimeters", "mm": "millimeters",
+    "mg": "milligrams", "ml": "milliliters", "kb": "kilobytes", "mb": "megabytes",
+    "gb": "gigabytes", "tb": "terabytes", "hz": "hertz", "khz": "kilohertz",
+    "mhz": "megahertz", "ghz": "gigahertz", "kw": "kilowatts", "kwh": "kilowatt hours",
+    "mah": "milliamp hours",
+}
+_EN_UNIT = re.compile(
+    r"(?<![\w.])(\d+(?:[.,]\d+)?)\s?(km/h|kph|mph|km|kg|cm|mm|mg|ml|KB|MB|GB|TB|kHz|MHz|GHz|Hz|kWh|kW|mAh)(?![\w/])"
+)
+_EN_DEGREES = re.compile(r"(\d)\s?°\s?([CF])?(?![a-zA-Z])")
+_EN_UNIT_POWER = re.compile(r"(?<=\d)\s?(km|cm|mm|m)([²³])")
+_EN_POWER_UNITS = {"km": "kilometers", "cm": "centimeters", "mm": "millimeters", "m": "meters"}
+_EN_CLOCK_RANGE = re.compile(
+    r"(?<![\d:])(\d{1,2}:\d{2}(?:\s*[ap]\.?m\.?)?)\s*[–—-]\s*(?=\d{1,2}:\d{2}(?![\d:]))", re.IGNORECASE
+)
+
+
+# An email address and a handle: the G2P read an address as one
+# invented word and dropped the "@" of "@readease" (audit 14/12). The
+# Vietnamese SDK already says "a còng … chấm …".
+_EN_EMAIL = re.compile(r"(?<![\w.@])([A-Za-z0-9][\w.+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(?![\w@])")
+_EN_HANDLE = re.compile(r"(?<![\w@])@(?=[A-Za-z_]\w)")
+
+
+def _en_email(match: re.Match[str]) -> str:
+    def spoken(part: str) -> str:
+        return " dot ".join(piece for piece in part.split(".") if piece)
+
+    return f"{spoken(match.group(1))} at {spoken(match.group(2))}"
+
+
+def _en_unit(match: re.Match[str]) -> str:
+    number, unit = match.group(1), match.group(2)
+    word = _EN_UNIT_WORDS[unit.lower()]
+    if number == "1" and "hertz" not in word:
+        # "1 kilogram", "1 mile per hour".
+        word = re.sub(r"s\b(?! per)", "", word, count=1) if " per " not in word else word.replace("s per", " per").replace("  ", " ")
+    return f"{number} {word}"
+
+
+def _en_unit_powers(text: str) -> str:
+    return _EN_UNIT_POWER.sub(
+        lambda m: f" {'square' if m.group(2) == '²' else 'cubic'} {_EN_POWER_UNITS[m.group(1)]}", text
+    )
 
 
 def _same_case(word: str, written: str) -> str:
@@ -558,12 +898,20 @@ def speak_english_forms(text: str) -> str:
         lambda m: f"{m.group(1)} {m.group(2)}" + ("" if m.group(3) == "00" else f" {m.group(3)}"),
         spoken,
     )
+    spoken = _EN_CLOCK_RANGE.sub(lambda m: f"{m.group(1)} to ", spoken)
     spoken = _EN_CLOCK.sub(_clock, spoken)
     spoken = _EN_COLON_PAIR.sub(
         lambda m: f"{m.group(1)} {m.group(2)}" if len(m.group(2)) > 1 else f"{m.group(1)} to {m.group(2)}",
         spoken,
     )
     spoken = _EN_DASH_RANGE.sub(lambda m: f"{m.group(1)} to ", spoken)
+    spoken = _EN_COMPARISON.sub(_comparison, spoken)
+    spoken = _EN_DEGREES.sub(
+        lambda m: f"{m.group(1)} degrees" + {"C": " Celsius", "F": " Fahrenheit", None: ""}[m.group(2)], spoken
+    )
+    spoken = _EN_UNIT.sub(_en_unit, spoken)
+    spoken = _EN_EMAIL.sub(_en_email, spoken)
+    spoken = _EN_HANDLE.sub("at ", spoken)
     return _EN_YEAR_RANGE.sub(lambda m: f"{m.group(1)} to {m.group(2)}", spoken)
 
 
@@ -1051,17 +1399,24 @@ def speakable_text(
     # Transient callers resolve emphasis across all source parts first, so
     # code spans crossing a chunk boundary must not be interpreted again.
     spoken = strip_strong(text) if markdown and kind != "preformatted" else text
+    # Before the note marks go: "100m²" is a unit, not a footnote, and
+    # the mark stripper would leave "100m" (RE-PLAY-028).
     if speech_language(language) != "en":
-        # Before the note marks go: "100m²" is a unit, not a footnote, and
-        # the mark stripper would leave "100m" (RE-PLAY-028).
         spoken = _vi_unit_powers(spoken)
+    else:
+        spoken = _en_unit_powers(spoken)
     spoken = drop_note_marks(spoken)
+    if kind != "preformatted":
+        # Before the language forms: "5 > 3" must still be a comparison when
+        # English turns it into words, and a breadcrumb never reaches them.
+        spoken = speak_step_separators(speak_symbols(spoken, language), language)
+        spoken = speak_numbered_labels(spoken, language)
     if citations:
         # `citations` says the in-text ones may go too - the reader's
         # `note_reading` is anything but "full" (16/09).
         spoken = drop_citations(spoken)
     if speech_language(language) == "en":
-        spoken = speak_english_forms(spoken)
+        spoken = drop_unspoken_symbols(speak_english_forms(spoken))
     else:
         # The English G2P keeps an attached dash as a mark Kokoro pauses at;
         # the Vietnamese SDK would drop it (HIG 5.1).

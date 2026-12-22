@@ -21,6 +21,25 @@ KEY_FOR_PROVIDER: Mapping[str, str] = {
     "elevenlabs": "elevenlabs_api_key",
 }
 
+#: Providers this app no longer reads with. Their ids are still RECOGNISED -
+#: a book, the settings file and a shortlist all outlive the provider, and an
+#: id that stopped parsing as paid would be handed to the local model as a
+#: voice name - but nothing is ever sent to them again, and the catalogue,
+#: the key field and the model list leave them out.
+#:
+#: OpenAI, 14/12/2026 (owner's decision): every model its speech endpoint
+#: serves - tts-1, tts-1-hd, gpt-4o-mini-tts and its snapshots - is removed
+#: from the API on 2027-01-06, and the replacement it names,
+#: gpt-realtime-2.1-mini, is a Realtime-API conversation model that the
+#: speech endpoint does not serve [fetched 2026-12-14,
+#: developers.openai.com/api/docs/deprecations]. ElevenLabs reads Vietnamese
+#: better anyway, so readers are sent there or to the voices on this Mac.
+RETIRED_PROVIDERS: frozenset[str] = frozenset({"openai"})
+
+#: `provider_retired` - the voice belongs to a provider in
+#: `RETIRED_PROVIDERS`. Like `unknown_model`, only choosing another voice
+#: helps, but the reader is told WHICH thing went away, not just "a model".
+#:
 #: `unknown_model` is the one nobody can act on except by choosing another
 #: voice: the id names a model this build has no price for, so it cannot be
 #: quoted, capped or metered - and the provider might still serve it.
@@ -33,7 +52,7 @@ KEY_FOR_PROVIDER: Mapping[str, str] = {
 #: any more: the owner's decision (15/09) is that a voice is never refused
 #: for the language it is handed - the shell suggests, the reader chooses.
 BlockedReason = Literal[
-    "no_key", "budget", "unknown_model", "model_missing",
+    "no_key", "budget", "unknown_model", "model_missing", "provider_retired",
 ]
 
 
@@ -82,6 +101,9 @@ def pick_voice_route(
     provider = provider_of(voice_id)
     if provider is None:
         return Route("local")
+    if provider in RETIRED_PROVIDERS:
+        # First of all: nothing a key, a price or a budget could change.
+        return Route("blocked", provider=provider, reason="provider_retired")
     if price_for(model_of(voice_id) or "") is None:
         # A voice id NAMES its model, and ids outlive the models they name: a
         # book remembers the voice it was last read with, a settings file

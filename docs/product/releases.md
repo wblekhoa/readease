@@ -4,8 +4,8 @@ type: release
 product: readease
 title: "ReadEase — Releases"
 status: active
-updated: 2026-11-15
-summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.27, newest first."
+updated: 2026-12-14
+summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.29, newest first."
 tags: [area/release, area/updater, surface/macos]
 relations:
   presentedBy: [website:/projects/readease]
@@ -29,6 +29,26 @@ product at `website:/projects/readease`.
 - **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
 - **Channel**: not released yet.
 - **Shown in**: GitHub release notes (to add when released).
+
+## v0.1.29 · 2026-12-14
+- **What changed for users**:
+  - Menus open on the side of their button that has room and stay inside the window, so the Apple Books sheet's import/sync menu is no longer cut off at the bottom (#117). The voice list uses the same placement rule.
+- **REQ-IDs shipped**: see the merged PR #117.
+- **Verification**: CI (`app`, `engine` on macos-26) green on the PR head before merge.
+- **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.
+- **Shown in**: CHANGELOG.md; GitHub release notes.
+
+## v0.1.28 · 2026-12-14
+- **What changed for users**:
+  - Local voices read on into the next chapter again (#111); only a paid voice stops at the chosen scope.
+  - ElevenLabs v4 (`eleven_v4`) added and made the ElevenLabs default (#116); the app default stays the on-device voice.
+  - OpenAI voices retired ahead of OpenAI's 2027-01-06 TTS shutdown (#116): `openai:*` ids are refused with `provider_retired` before any text leaves the Mac.
+  - Step arrows, separators, figure numbers, times, symbols and units read naturally in both voices; quote-box titles read apart and multi-paragraph quotes split into blocks, for books imported again (#115).
+  - Security updates to bundled dependencies (#114).
+- **REQ-IDs shipped**: see the merged PRs #111, #114, #115, #116.
+- **Verification**: CI (`app`, `engine` on macos-26) green on each PR head before merge.
+- **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.
+- **Shown in**: CHANGELOG.md; GitHub release notes.
 
 ## v0.1.27 · 2026-11-04
 - **What changed for users**:

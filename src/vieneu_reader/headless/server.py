@@ -106,6 +106,7 @@ from vieneu_reader.headless.utterances import (  # noqa: F401 - re-exported
     SECTION_TAIL_MS,
     _FigureCue,
     _Utterance,
+    figure_cue_text,
     _figure_cues,
     _figure_numbers,
     _note_marks,
@@ -132,7 +133,7 @@ from vieneu_reader.speech.external.provider import ExternalVoiceError
 from vieneu_reader.speech.external.engine import ExternalSpeechEngine
 from vieneu_reader.speech.external.pricing import VoicePrice
 from vieneu_reader.speech.external.route import (
-    KEY_FOR_PROVIDER, model_of, pick_voice_route, provider_of,
+    KEY_FOR_PROVIDER, RETIRED_PROVIDERS, model_of, pick_voice_route, provider_of,
 )
 from vieneu_reader.speech.external.spend import SpendMeter
 from vieneu_reader.speech.kokoro import (
@@ -263,11 +264,13 @@ DEFAULT_MODEL_FOR_PROVIDER = {
     # model" [fetched 2026-09-10]. It replaced tts-1/tts-1-hd outright rather
     # than joining them - see `pricing.py` for what that cost in exactness.
     "openai": "gpt-4o-mini-tts",
-    # Names Vietnamese and costs what Flash costs, half of v3 [fetched
-    # 2026-10-07]; chosen 07/10 because Flash put Vietnamese tones wrong.
-    # A default that cannot say the language this app exists for is not a
-    # default. Flash stays priced so voices saved with it still read.
-    "elevenlabs": "eleven_v4_turbo",
+    # ElevenLabs' audiobook model, which names Vietnamese [fetched
+    # 2026-12-14]. Owner, 14/12: the best voice is the default, not the
+    # cheaper one ("không đặt mô hình free làm mặc định"). Twice v4 Turbo's
+    # price and not real-time; Turbo (the default 07/10-14/12, chosen then
+    # because Flash put Vietnamese tones wrong) and Flash stay priced, so
+    # voices saved with them still read at what they cost.
+    "elevenlabs": "eleven_v4",
 }
 
 
@@ -1469,7 +1472,9 @@ class _Session:
         settings = self._settings_document()
         for provider in sorted(KEY_FOR_PROVIDER):
             key = settings.get(KEY_FOR_PROVIDER[provider])
-            if not key:
+            # A retired provider's key can still sit in an older settings
+            # file; it lists nothing, so nothing of theirs can be chosen.
+            if not key or provider in RETIRED_PROVIDERS:
                 continue
             model = chosen_model(provider, settings)
             offered, code = self._catalogue_of(provider, model, str(key), settings)
@@ -1585,7 +1590,7 @@ class _Session:
         asked: list[str] = []
         for provider in sorted(KEY_FOR_PROVIDER):
             key = settings.get(KEY_FOR_PROVIDER[provider])
-            if not key:
+            if not key or provider in RETIRED_PROVIDERS:
                 continue
             model = chosen_model(provider, settings)
             cache_key = _catalogue_key(provider, model, str(key))
@@ -1630,6 +1635,10 @@ class _Session:
 
         voice_id = str(params.get("voice_id") or "")
         price = price_for(model_of(voice_id) or "")
+        if provider_of(voice_id) in RETIRED_PROVIDERS:
+            # Same refusal `_speak` gives, so the button never offers it.
+            self._fail(request_id, "voice_unavailable: provider_retired")
+            return
         if price is None and provider_of(voice_id) is not None:
             # A paid voice whose model this build cannot price. Answering
             # "paid: False" here would put a FREE-looking button in front of
@@ -1929,7 +1938,7 @@ class _Session:
             for cue in here:
                 if cue.placement == "before" and cue.caption_segment_id is None:
                     add(_Utterance(
-                        text=FIGURE_CUE[language].format(number=cue.number),
+                        text=figure_cue_text(language, cue.number),
                         pause_after_ms=FIGURE_CUE_PAUSE_MS,
                         segment_id=segment.id,
                         figure_id=cue.figure_id,
@@ -1969,7 +1978,7 @@ class _Session:
                     for cue in here:
                         if cue.placement == "after" and cue.caption_segment_id is None:
                             add(_Utterance(
-                                text=FIGURE_CUE[language].format(number=cue.number),
+                                text=figure_cue_text(language, cue.number),
                                 pause_after_ms=FIGURE_CUE_PAUSE_MS,
                                 segment_id=segment.id,
                                 figure_id=cue.figure_id,
@@ -2027,7 +2036,7 @@ class _Session:
             for cue in here:
                 if cue.placement == "after" and cue.caption_segment_id is None:
                     add(_Utterance(
-                        text=FIGURE_CUE[language].format(number=cue.number),
+                        text=figure_cue_text(language, cue.number),
                         pause_after_ms=FIGURE_CUE_PAUSE_MS,
                         segment_id=segment.id,
                         figure_id=cue.figure_id,
@@ -2922,6 +2931,10 @@ class _Session:
             self._fail(request_id, f"unknown provider: {provider}")
             return
         value = str(params.get("value") or "")
+        if value and provider in RETIRED_PROVIDERS:
+            # Clearing an old key stays possible; saving a new one does not.
+            self._fail(request_id, "voice_unavailable: provider_retired")
+            return
         if not value:
             update_settings(self._settings_path, {key_name: ""})
             self._reply(request_id, {"saved": True, "ok": False, "code": "no_key"})

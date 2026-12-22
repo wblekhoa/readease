@@ -12,6 +12,7 @@ stamp today's date onto an ElevenLabs figure nobody looked at.
                                 [fetched 2026-09-10]
   ElevenLabs  v3        $0.10 / 1k characters   (1 credit ~ 1 character)
               flash     $0.05 / 1k characters   [fetched 2026-09-04]
+              v4        $0.10 / 1k characters   [fetched 2026-12-14]
 
 OpenAI's newest speech model bills by TOKEN, so unlike every other row its
 price cannot be counted off the text. `usd_per_1k_chars` for it is therefore
@@ -82,6 +83,11 @@ PRICES: tuple[VoicePrice, ...] = (
     # is the reader's ceiling. Overshooting stops a reading early; undershoot-
     # ing spends past the limit they set. The interface never calls this
     # number a maximum (`billing="estimated"`).
+    #
+    # RETIRED 14/12/2026 (`route.RETIRED_PROVIDERS`): OpenAI removes this
+    # model on 2027-01-06, so nothing is sent to it any more. The row stays
+    # only so an old id still prices to "refused" rather than to nothing;
+    # delete it with `openai.py` once no build in the field offers it.
     VoicePrice(
         "openai", "gpt-4o-mini-tts", "OpenAI · gpt-4o-mini-tts",
         0.020, "tokens", "estimated", "2026-09-10",
@@ -100,6 +106,18 @@ PRICES: tuple[VoicePrice, ...] = (
     VoicePrice(
         "elevenlabs", "eleven_v4_turbo", "ElevenLabs · v4 Turbo",
         0.050, "credits", "counted", "2026-10-07",
+    ),
+    # ElevenLabs' flagship since 28/09 and the model its own docs recommend
+    # for audiobooks and long-form; names Vietnamese (`vi`) and tops the
+    # Artificial Analysis provider-voice arena (Elo 1316, 30/09). API list
+    # price $0.08 / 1k characters against v4 Turbo's $0.04 - twice Turbo,
+    # so on this table's credit basis it reads what v3 reads [fetched
+    # 2026-12-14]. Offered beside Turbo, not instead: it is not real-time,
+    # so the first sentence takes longer to start, and it costs double.
+    # The docs say it ignores Style and Speed - this app sends neither.
+    VoicePrice(
+        "elevenlabs", "eleven_v4", "ElevenLabs · v4",
+        0.100, "credits", "counted", "2026-12-14",
     ),
 )
 

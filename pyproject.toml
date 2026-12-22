@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vieneu-reader"
-version = "0.1.27"
+version = "0.1.29"
 description = "Ứng dụng macOS đọc PDF, EPUB và nội dung dán bằng VieNeu-TTS cục bộ."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -27,6 +27,10 @@ dependencies = [
   # Already in the bundle by way of vieneu; named because the VoxCPM2 voice
   # spells Vietnamese numbers with it directly (`speech/voxcpm/numbers.py`).
   "sea-g2p==0.9.1",
+  # Already in the bundle by way of gradio; named because cover import
+  # (`importers/covers.py`) opens images with it directly. The floor is
+  # the first release past the 2026 security advisories.
+  "pillow>=13,<14",
 ]
 
 

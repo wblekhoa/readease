@@ -35,6 +35,7 @@ export const FAULT_CODES = [
   "voice_gone",
   "account_blocked",
   "model_missing",
+  "provider_retired",
 ] as const;
 
 export type FaultCode = (typeof FAULT_CODES)[number];

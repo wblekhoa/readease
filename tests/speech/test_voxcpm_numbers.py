@@ -130,7 +130,6 @@ AMOUNTS = (
 # ISO date (finding 5). Each input is checked both as written and as
 # `speakable_text` hands it on, which is what really reaches the engine.
 RANGES = (
-    ("vi", "7:30-9:00", "bảy giờ ba mươi phút đến chín giờ không phút"),
     ("vi", "10-12", "mười đến mười hai"),
     ("vi", "2026-11-14", "ngày mười bốn tháng mười một năm hai nghìn không trăm hai mươi sáu"),
     ("vi", "trang 10–12", "trang mười đến mười hai"),
@@ -237,6 +236,10 @@ class NumbersReachTheRuntimeSpelledTests(unittest.TestCase):
             for arriving in (written, speakable_text(written, language=language)):
                 with self.subTest(language=language, written=written, arriving=arriving):
                     self.assertEqual(self.runtime.say(arriving, language), expected)
+        # The reading step writes a full hour as "9 giờ"; a raw clock keeps its minutes.
+        self.assertEqual(self.runtime.say("7:30-9:00", "vi"), "bảy giờ ba mươi phút đến chín giờ không phút")
+        self.assertEqual(
+            self.runtime.say(speakable_text("7:30-9:00", language="vi"), "vi"), "bảy giờ ba mươi phút đến chín giờ")
         # A word before the dash, a minus sign, a falling pair (a score) and
         # a code led by a letter are not ranges.
         self.assertEqual(self.runtime.say("COVID-19", "vi"), "COVID-mười chín")
