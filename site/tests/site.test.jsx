@@ -144,7 +144,9 @@ for (const locale of ['vi', 'en']) test(`${locale}: SSR keeps content, links, il
     assert.match(readFileSync(new URL(page, import.meta.url), 'utf8'), /localStorage\.getItem\("readease-site-theme"\)/);
   }
   assert.ok(html.includes(c.installFile));
-  assert.match(html, /VieNeu/); assert.match(html, /Kokoro/); assert.match(html, /OpenAI/); assert.match(html, /OCR/);
+  assert.match(html, /VieNeu/); assert.match(html, /Kokoro/); assert.match(html, /ElevenLabs/); assert.match(html, /OCR/);
+  // The app dropped OpenAI voices (the provider ends them on 6 January 2027).
+  assert.doesNotMatch(html, /OpenAI/);
   // Installing is one drag now (owner, 07/10): no install link in the hero;
   // the guide stays in the FAQ and the footer.
   assert.doesNotMatch(html, /install-link/);

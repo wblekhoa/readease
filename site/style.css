@@ -353,7 +353,7 @@ details a { color: var(--ink); text-decoration: underline; text-underline-offset
   .nav-github { padding-inline: 7px; }
   .nav-download { padding-inline: 14px; white-space: nowrap; }
   .tile-grid, .tile-grid.more-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .api-row.api-provider { grid-template-columns: auto minmax(0, 1fr) auto; } .api-provider code { display: none; }
+  .api-row.api-provider { grid-template-columns: auto minmax(0, 1fr) auto; } .api-provider code { display: none; } .api-provider b { white-space: normal; text-wrap: balance; }
   .api-card { padding: 24px 18px; } .api-row { grid-template-columns: 6.5em minmax(0, 1fr) auto; padding-inline: 12px; }
   .tile-grid li { display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
   .tile-grid h3 { margin-top: 0; font-size: 16px; }

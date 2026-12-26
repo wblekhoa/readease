@@ -133,7 +133,7 @@ Prerendering preserves first content.
 Browser (Chromium): 1440×900 light and dark through every section, the pinned
 showcase forward through Reader and Library, 390×844 with no horizontal
 overflow. No claim of Safari/Firefox or a physical iPhone. The screenshots are
-still the 22/09 captures.
+the 26/12 captures of app 0.1.29.
 
 ## Local verification — 2026-09-22
 
