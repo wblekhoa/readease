@@ -31,6 +31,12 @@ dependencies = [
 ]
 
 
+[tool.uv]
+# orjson arrives only through gradio, vieneu's web demo, which the app never
+# imports and the sidecar leaves out. Its newest release (3.13.0) still has
+# open memory-safety advisories, so it is not installed at all.
+exclude-dependencies = ["orjson"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/vieneu_reader"]
 

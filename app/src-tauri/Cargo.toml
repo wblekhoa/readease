@@ -37,7 +37,9 @@ objc2-foundation = { version = "0.3", features = ["NSDictionary", "NSString", "N
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSImage"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
 block2 = "0.6"
-tauri-plugin-updater = "2.12.0"
+# Its defaults minus "zip", which only unpacks Windows installers (macOS
+# updates are .tar.gz): that crate (4.x here) has advisories fixed only in 9.0.5.
+tauri-plugin-updater = { version = "2.12.0", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-process = "2.3.1"
 libc = "0.2"
 
