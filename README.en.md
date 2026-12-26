@@ -1,4 +1,8 @@
+<p align="center"><img src="assets/readme/cover.en.png" width="100%" alt="ReadEase: Your books, read aloud on your Mac. The reader with the line being read highlighted"></p>
+
 # ReadEase — Thư Âm
+
+**English** · [Tiếng Việt](README.md) · [Installation guide](INSTALL.en.md) · [Website](https://wblekhoa.github.io/readease/en/)
 
 **Source-available · free for noncommercial use** ([PolyForm Noncommercial 1.0.0](LICENSE)). The source is public so anyone can check the promise below for themselves: with the on-device voice, nothing leaves the Mac.
 
@@ -6,18 +10,11 @@ ReadEase is a local-first macOS app that reads your **EPUB, PDF, Word, Markdown 
 
 > **One exception, and you have to switch it on:** ReadEase can read with a paid **ElevenLabs** voice on your own key. When you do, the passage being read goes straight from your Mac to that provider — through no ReadEase server, because there is none. No title, progress, notes or anything identifying you is sent. These voices bill by the character; the figure is shown **in the read button before you press it**, and you can cap both how much one press may read and what a session may spend. Leave it off and nothing leaves the Mac. Details: [PRIVACY.md](PRIVACY.md).
 
-> [Đọc tài liệu tiếng Việt](README.md) · [Full English installation guide](INSTALL.en.md) · **Website:** [wblekhoa.github.io/readease/en](https://wblekhoa.github.io/readease/en/)
-
 <p align="center">
-  <img src="assets/screenshots/reader.png" width="800" alt="The reader: two pages, the passage being read highlighted, a figure captioned Figure 3.1, the Read on button and the current voice in the corner">
+  <img src="assets/screenshots/en/shelf.png" width="400" alt="The library: four covers with reading progress, and buttons to open a PDF or EPUB or bring books from Apple Books">
+  <img src="assets/screenshots/en/voices.png" width="400" alt="The voice list: English voices on this Mac, each with a preview, a favourite star and a quick-switch toggle">
 </p>
-<p align="center"><sub>The reader - the passage being read is highlighted; figures are numbered and announced in place. Demo content.</sub></p>
-
-<p align="center">
-  <img src="assets/screenshots/shelf.png" width="400" alt="The library: covers, reading progress, From Apple Books and Open a book or document buttons">
-  <img src="assets/screenshots/voices.png" width="400" alt="The voice list: 20 on-device voices, a male/female filter, preview and quick-switch toggles">
-</p>
-<p align="center"><sub>The library with per-document progress · 20 on-device voices, each with a preview before you commit.</sub></p>
+<p align="center"><sub>The library, with progress for each document · Voices on this Mac, each with a preview. Demo content.</sub></p>
 
 ## Download ReadEase
 
@@ -113,6 +110,10 @@ ReadEase never watches the clipboard on its own. It reads only at the moment you
 
 Open the **History** panel on the Paste text or Read a selection screen to replay what you pasted or scanned. History is saved on this Mac (`history.sqlite3`), on by default; it keeps text and translation only, no audio, and sends nothing anywhere. Choose 7, 30, 90 or 365 days, or until you delete it (30 by default); delete one item or all, or switch it off, in the same panel.
 
+### Move notes to another copy of a document
+
+The **Move notes** tab reads your Apple Books library to show which notes and highlights would carry over to another copy of the same document. Once you have previewed them, **Copy across** moves them for real. It reads only when you open that tab, and writes only when you press that button - after a preview of that exact pair and a confirmation naming the count. It only copies notes whose chapter is byte-for-byte identical between the two copies - two files can share an edition id and still differ inside, and copying on that assumption puts highlights on the wrong words; the rest stay listed but are not copied. Before writing it backs up your Apple Books data to `~/Library/Application Support/VieNeu Reader/AppleBooksBackups/`; it only ever **adds** to the target book, never edits or deletes, and leaves the source book untouched. Apple Books has to be closed for the copy to run. If Apple Books syncs with iCloud, the copied notes appear on your other devices too. Details in [`PRIVACY.md`](PRIVACY.md).
+
 ## Local data and privacy
 
 ReadEase stores imported documents, reading progress, voice-model data and audio cache at:
@@ -158,7 +159,3 @@ uv sync --locked --managed-python --python 3.13
 First-party source, documentation and application framework are available under [PolyForm Noncommercial 1.0.0](LICENSE) for permitted noncommercial use. ReadEase, modified versions or products based on this first-party framework may not be commercialized without a separate written license from the applicable copyright owner. This is source-available software, not an OSI-approved open-source license.
 
 VieNeu, MOSS and other dependencies retain their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [`legal/`](legal/) and [PRIVACY.md](PRIVACY.md). Every source/app build carries the static provenance ID `READEASE-THU-AM-NC-2026-01`; it contains no user information, makes no network connection and performs no tracking.
-
-### 5. Move notes to another copy of a document
-
-The **Move notes** tab reads your Apple Books library to show which notes and highlights would carry over to another copy of the same document. Once you have previewed them, **Copy across** moves them for real. It reads only when you open that tab, and writes only when you press that button - after a preview of that exact pair and a confirmation naming the count. It only copies notes whose chapter is byte-for-byte identical between the two copies - two files can share an edition id and still differ inside, and copying on that assumption puts highlights on the wrong words; the rest stay listed but are not copied. Before writing it backs up your Apple Books data to `~/Library/Application Support/VieNeu Reader/AppleBooksBackups/`; it only ever **adds** to the target book, never edits or deletes, and leaves the source book untouched. Apple Books has to be closed for the copy to run. If Apple Books syncs with iCloud, the copied notes appear on your other devices too. Details in [`PRIVACY.md`](PRIVACY.md).
