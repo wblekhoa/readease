@@ -14,7 +14,7 @@ ReadEase đọc thành tiếng sách và tài liệu ngay trên máy Mac: EPUB, 
 </p>
 <p align="center">
   <img src="assets/readme/vi-translate.png" width="400" alt="Dịch trước khi đọc: cài đặt dịch ngay trên máy">
-  <img src="assets/readme/vi-voices.png" width="400" alt="Giọng đọc: các giọng trên máy, nghe thử từng giọng">
+  <img src="assets/readme/vi-voices.png" width="400" alt="Giọng đọc và mô hình: máy đọc được gì, kèm nút tải">
 </p>
 <p align="center"><sub>Thư viện · Tô màu và ghi chú · Dịch trước khi đọc · Giọng đọc. Nội dung minh hoạ.</sub></p>
 
@@ -37,7 +37,7 @@ Màn đầu tiên, **Chọn cách đọc để bắt đầu**, liệt kê các g
 
 ### Máy cần gì
 
-| | |
+| Yêu cầu | Chi tiết |
 | --- | --- |
 | Máy Mac | Apple Silicon (M1 trở lên). Không hỗ trợ máy Intel |
 | macOS | macOS 15 trở lên |

@@ -14,7 +14,7 @@ ReadEase reads your books and documents aloud on your Mac: EPUB, PDF, Word, Mark
 </p>
 <p align="center">
   <img src="assets/readme/en-translate.png" width="400" alt="Translate before reading: settings for on-device translation">
-  <img src="assets/readme/en-voices.png" width="400" alt="Voices: English voices on this Mac, each with a preview">
+  <img src="assets/readme/en-voices.png" width="400" alt="Voices and models: what this Mac can read, with download buttons">
 </p>
 <p align="center"><sub>Library · Highlights and notes · Translate before reading · Voices. Demo content.</sub></p>
 
@@ -37,7 +37,7 @@ The first screen, **Choose how to read, to begin**, lists the voices. Only what 
 
 ### System requirements
 
-| | |
+| Requirement | Details |
 | --- | --- |
 | Mac | Apple Silicon (M1 or newer). Intel Macs are not supported |
 | macOS | macOS 15 or newer |
