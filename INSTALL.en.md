@@ -2,7 +2,7 @@
 
 For anyone who wants ReadEase on a Mac without any programming. Free, no account, no API key.
 
-> [Hướng dẫn tiếng Việt](INSTALL.md) · [About the app](README.en.md)
+> [Hướng dẫn tiếng Việt](INSTALL.md) · [About the app](README.md)
 
 ## What you need
 

@@ -101,8 +101,8 @@ class PackagePreparationTests(unittest.TestCase):
         self.assertIn("test-native-selection-bridge.sh", verify)
 
     def test_user_guide_and_notices_cover_local_first_run(self) -> None:
-        guide = (ROOT / "README.md").read_text(encoding="utf-8")
-        english_guide = (ROOT / "README.en.md").read_text(encoding="utf-8")
+        guide = (ROOT / "README.vi.md").read_text(encoding="utf-8")
+        english_guide = (ROOT / "README.md").read_text(encoding="utf-8")
         install_guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
         english_install_guide = (ROOT / "INSTALL.en.md").read_text(encoding="utf-8")
         notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
@@ -118,7 +118,8 @@ class PackagePreparationTests(unittest.TestCase):
         ):
             self.assertIn(phrase.casefold(), guide.casefold())
         self.assertIn("INSTALL.md", guide)
-        self.assertIn("README.en.md", guide)
+        self.assertIn("README.md", guide)
+        self.assertIn("README.vi.md", english_guide)
         # The build is notarized, so the guide promises an ordinary first
         # launch and a way to check it - and still tells the person holding
         # a 0.1.0/0.1.1 zip what macOS will say and what to click.

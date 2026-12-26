@@ -2,7 +2,7 @@
 
 Dành cho người muốn cài ReadEase lên máy Mac mà không cần biết lập trình. Không mất phí, không cần tài khoản, không cần API key.
 
-> **English:** [INSTALL.en.md](INSTALL.en.md) · **Giới thiệu app:** [README.md](README.md)
+> **English:** [INSTALL.en.md](INSTALL.en.md) · **Giới thiệu app:** [README.vi.md](README.vi.md)
 
 ## Máy của bạn cần có gì
 

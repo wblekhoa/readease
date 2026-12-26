@@ -63,7 +63,7 @@ class AppleBooksDisclosureTests(unittest.TestCase):
 
         backups = default_app_root() / "AppleBooksBackups"
         documented = f"~/Library/Application Support/{backups.parent.name}/AppleBooksBackups/"
-        for name in ("PRIVACY.md", "README.md", "README.en.md"):
+        for name in ("PRIVACY.md", "README.md", "README.vi.md"):
             self.assertIn(documented, self._prose(name), f"{name} points elsewhere")
 
     def test_privacy_does_not_promise_an_undo_icloud_can_take_away(self) -> None:
@@ -111,8 +111,8 @@ class AppleBooksDisclosureTests(unittest.TestCase):
 
         vietnamese, english = self._shipped_tab_name()
         for name, expected in (
-            ("README.md", vietnamese),
-            ("README.en.md", english),
+            ("README.vi.md", vietnamese),
+            ("README.md", english),
             ("PRIVACY.md", english),
         ):
             body = self._prose(name)
@@ -122,7 +122,7 @@ class AppleBooksDisclosureTests(unittest.TestCase):
                     body,
                     f"{name} does not call the tab {expected!r}",
                 )
-        for name in ("README.md", "README.en.md"):
+        for name in ("README.md", "README.vi.md"):
             self.assertIn("PRIVACY.md", (self.ROOT / name).read_text(encoding="utf-8"))
 
 

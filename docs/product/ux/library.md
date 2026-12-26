@@ -81,7 +81,7 @@ flowchart LR
 |---|---|
 | this file | current truth |
 | `logic/library.md` | rules + REQ-IDs |
-| `README.en.md` § Main features, § Limits | public description |
+| `README.md` § What it does, § Current limitations | public description |
 
 ## Change log
 - 2026-11-09: rows cite the state IDs from the registry ([app-states contract](../contracts/app-states.md)).

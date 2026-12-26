@@ -51,7 +51,7 @@ Download counts include the maintainer's own test downloads; read them as an upp
 - UX: `ux/home.md` · `ux/library.md` · `ux/reading.md` · `ux/voices.md`
 - Logic: [Home](logic/home.md) · [Library](logic/library.md) · [Playback](logic/reading.md) · [Translation](logic/translation.md) · [Export](logic/export.md) · [Voices](logic/voices.md) · [Notes](logic/notes.md) · [Updates](logic/updates.md) · [Help](logic/help.md)
 - Decisions: `decisions.md` · Releases: `releases.md`
-- Public context: `README.en.md`, `PRIVACY.md`, `CHANGELOG.md` at the repo root
+- Public context: `README.md`, `PRIVACY.md`, `CHANGELOG.md` at the repo root
 
 ## Change log
 - 2026-10-10: created (doc-engine pilot); measures read from the GitHub API on this date.

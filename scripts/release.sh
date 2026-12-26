@@ -88,5 +88,5 @@ check "$zip_plain"; check "$dmg_plain"
 echo
 echo "PUBLISHED https://github.com/$repo/releases/tag/$tag"
 echo "sha256 $(shasum -a 256 "$zip_out" | cut -d' ' -f1)  $(basename "$zip_out")"
-echo "Now: point README.md / README.en.md at $version if not already, and trash"
+echo "Now: point README.md / README.vi.md at $version if not already, and trash"
 echo "the build-id artifacts in $out."
