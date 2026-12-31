@@ -363,6 +363,13 @@ details a { color: var(--ink); text-decoration: underline; text-underline-offset
   .view-tabs .tab-icon { display: none; }
   .closing-tiles span { width: 48px; height: 48px; border-radius: 14px; }
 }
+/* Below this width five items run into the app name; the footer keeps the GitHub link. */
+@media (max-width: 380px) {
+  .nav-github { display: none; }
+}
+@media (max-width: 345px) {
+  .nav-download { display: none; } /* the hero's download button is right below */
+}
 @media (max-width: 360px) {
   .view-tabs button { padding-inline: 8px; gap: 5px; font-size: 12px; }
 }
