@@ -101,6 +101,12 @@ revisions and hashes listed in `legal/MODEL_PROVENANCE.md`. Nothing about
 your documents or your Mac is sent with either request. Reading English with
 that voice afterwards is entirely local.
 
+The optional VoxCPM2 voices are downloaded only when you press **Download** under
+Voices & models: the model from its public repository on huggingface.co, and the
+program that runs it from ReadEase's own releases on GitHub, both checked against
+pinned SHA-256 hashes before use. Nothing about your documents or your Mac is sent
+with either request. Reading with those voices afterwards is entirely local.
+
 The optional ReadEase translator (Hy-MT2 1.8B) is downloaded only when you press
 **Download** under Voices & models › Translation: one model file from its public
 repository on huggingface.co, at the pinned revision listed in

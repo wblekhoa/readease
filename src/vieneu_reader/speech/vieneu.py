@@ -222,10 +222,15 @@ class VieNeuSpeechEngine:
         # already downloaded is instant rather than a fresh download.
         return self._models_path / _READY_MARKER.format(precision=self._precision)
 
-    def _assets_present(self) -> bool:
+    def _assets_present(self, precision: str | None = None) -> bool:
+        directory = (
+            self._onnx_directory
+            if precision is None
+            else self._model_root / PRECISIONS[precision]
+        )
         model_present = all(
-            (self._onnx_directory / filename).is_file()
-            and (self._onnx_directory / filename).stat().st_size > 0
+            (directory / filename).is_file()
+            and (directory / filename).stat().st_size > 0
             for filename in MODEL_FILES
         )
         codec_present = all(
@@ -272,22 +277,36 @@ class VieNeuSpeechEngine:
         expected = self._expected_marker(model_revision)
         return all(marker.get(key) == expected[key] for key in _MARKER_GATE)
 
-    def _marker_matches(self) -> bool:
-        if self._marker_vouches(self._ready_marker, self.model_revision):
+    def _marker_matches(self, precision: str | None = None) -> bool:
+        precision = precision or self._precision
+        marker = self._models_path / _READY_MARKER.format(precision=precision)
+        if self._marker_vouches(marker, f"{MODEL_REVISION}+{precision}"):
             return True
         # An install from before this choice existed recorded readiness without
         # naming the build. It is on the default one; do not send it back to
         # download 158 MB it already has on disk.
-        return self._precision == DEFAULT_PRECISION and self._marker_vouches(
+        return precision == DEFAULT_PRECISION and self._marker_vouches(
             self._models_path / _LEGACY_READY_MARKER, MODEL_REVISION
         )
 
-    @property
-    def is_model_ready(self) -> bool:
+    def build_ready(self, precision: str) -> bool:
+        """Whether one build could read now: its model files, the shared codec
+        and its ready marker (written last, so a cut-off download lacks it).
+        The same test `is_model_ready` runs for the build in use."""
+        if precision not in PRECISIONS:
+            return False
         try:
-            return self._assets_present() and self._marker_matches()
+            return self._assets_present(precision) and self._marker_matches(precision)
         except OSError:
             return False
+
+    def builds_ready(self) -> dict[str, bool]:
+        """`build_ready` for every build, by precision."""
+        return {precision: self.build_ready(precision) for precision in PRECISIONS}
+
+    @property
+    def is_model_ready(self) -> bool:
+        return self.build_ready(self._precision)
 
     def _sdk_arguments(self, *, prepared: bool) -> dict[str, Any]:
         arguments: dict[str, Any] = {
@@ -414,22 +433,24 @@ class VieNeuSpeechEngine:
         return sizes
 
     def remove_build(self, precision: str) -> bool:
-        """Delete a downloaded build that is not the one in use.
+        """Delete a downloaded build, the one in use included.
 
         Deleting model files has broken a working install here before, so this
-        refuses everything except one known folder of one known other build,
-        and never the one this engine reads from.
+        refuses everything except one known folder of one known build. The
+        build in use goes only because the reader confirmed it: the loaded SDK
+        is dropped first, so nothing keeps reading files that are gone, and a
+        later reading finds no model and says so.
         """
 
         if precision not in PRECISIONS:
             raise ValueError(f"unknown precision: {precision!r}")
-        if precision == self._precision:
-            raise ValueError("refusing to remove the build in use")
         directory = self._model_root / PRECISIONS[precision]
         # Belt and braces: the path must be exactly where that build lives.
         if directory.parent != self._model_root or directory.is_symlink():
             raise ValueError("refusing to remove an unexpected path")
         with self._lock:
+            if precision == self._precision:
+                self._sdk = None
             try:
                 shutil.rmtree(directory)
             except FileNotFoundError:

@@ -174,6 +174,7 @@ export function GroupedSection({
   className = "",
   roomy = false,
   heading = "label",
+  anchor,
 }: {
   title?: ReactNode;
   children: ReactNode;
@@ -187,6 +188,9 @@ export function GroupedSection({
    * Caps hold for a few words and not for a Vietnamese chapter title
    * (owner, 17/09: "Uppercase không đẹp"). */
   heading?: "label" | "name";
+  /** A name for the heading as a place focus can return to (`focusAnchor`),
+   * for a button that goes away with what it did. */
+  anchor?: string;
 }) {
   return (
     /* A TITLED section starts a new subject, so it opens a wider gap above
@@ -197,7 +201,7 @@ export function GroupedSection({
        sites cannot each pick their own. */
     <section className={`${title ? "mt-6" : ""} ${className}`}>
       {title && (
-        <h3 className={`m-0 font-semibold text-ink-mute ${
+        <h3 data-anchor={anchor} tabIndex={anchor ? -1 : undefined} className={`m-0 font-semibold text-ink-mute ${
           heading === "name" ? "text-[13px] leading-snug" : "text-xs uppercase tracking-wide"
         } ${roomy ? "mb-2.5" : "mb-1.5"}`}>
           {title}
@@ -206,6 +210,18 @@ export function GroupedSection({
       <div className="dot-divided flex flex-col">{children}</div>
     </section>
   );
+}
+
+/** Puts the focus on a section's heading when nothing holds it. After a
+ * removal the button that was pressed is gone and the focus would fall to the
+ * page; the heading is the place that stays. Does nothing when the person has
+ * already moved the focus, or the heading is not on screen. */
+export function focusAnchor(anchor: string): void {
+  const active = document.activeElement;
+  if (active && active !== document.body && active.isConnected) return;
+  const heading = [...document.querySelectorAll<HTMLElement>(`[data-anchor="${anchor}"]`)]
+    .find((node) => node.getClientRects().length > 0);
+  heading?.focus({ preventScroll: true });
 }
 
 /** One row inside a GroupedSection: label/description left, control right. */

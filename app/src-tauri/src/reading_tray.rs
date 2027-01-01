@@ -133,7 +133,11 @@ pub(crate) fn install(app: &tauri::AppHandle, vi: bool) -> tauri::Result<tauri::
         open,
     });
     let tray = tauri::tray::TrayIconBuilder::with_id("reading")
-        .icon(app.default_window_icon().cloned().expect("app icon"))
+        // The two wave strands alone, as a template image: macOS tints it like
+        // the other menu bar symbols (black or white, dimmed when inactive).
+        // Made by scripts/render-icon.swift (mode tray), 36 px for the 18 pt bar.
+        .icon(tauri::image::Image::new(include_bytes!("../icons/tray-template.rgba"), 36, 36))
+        .icon_as_template(true)
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {

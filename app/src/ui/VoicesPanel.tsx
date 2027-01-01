@@ -25,6 +25,11 @@ import {
 import { useShortWindow } from "./useShortWindow";
 import {
   canSpeak,
+  ENGINE_NAMES,
+  engineOf,
+  engineTitle,
+  isLocalEngine,
+  LOCAL_ENGINES,
   matchesVoiceFilters,
   speaksVietnamese,
   vouchedFor,
@@ -34,7 +39,7 @@ import {
   type Voice,
   type VoiceGender,
 } from "./voiceShortlist";
-import { isPaidVoice, PROVIDERS, providerOf } from "./readingCost";
+import { isPaidVoice, PROVIDERS } from "./readingCost";
 
 /** One fact about a voice, as a glyph.
  *
@@ -133,7 +138,7 @@ export function VoicesPanel({
   // thing filters can help with (measured 07/09).
   const short = useShortWindow();
   const [filtering, setFiltering] = useState(false);
-  const sourceOf = (id: string) => providerOf(id) ?? "local";
+  const sourceOf = (id: string) => engineOf(voices.find((voice) => voice.id === id) ?? { id });
   // Which language a voice was made for is a FILTER like the others, off
   // by default: every voice reads every text since 15/09 (owner: "cho user
   // tự do chọn voice"), so the list hides nothing on its own. It used to
@@ -145,14 +150,14 @@ export function VoicesPanel({
   const speakableVoices = languageFilter === "all"
     ? voices
     : voices.filter((voice) => canSpeak(voice, languageFilter));
-  const providerOrder = ["local", ...PROVIDERS.map((provider) => provider.id)];
+  const providerOrder = [...LOCAL_ENGINES, ...PROVIDERS.map((provider) => provider.id)];
   const providerOptions = providerOrder.filter((key) =>
     speakableVoices.some((voice) => sourceOf(voice.id) === key));
   const activeProvider = providerFilter === "all" || providerOptions.includes(providerFilter)
     ? providerFilter
     : "all";
   const hasKnownGender = speakableVoices.some((voice) =>
-    voiceGender(voice, sourceOf(voice.id) === "local") !== null);
+    voiceGender(voice, isLocalEngine(sourceOf(voice.id))) !== null);
   const hasFilters = providerOptions.length > 1 || hasKnownGender || languageOptions.length > 1;
   const filtersShown = hasFilters && (!short || filtering);
 
@@ -179,7 +184,7 @@ export function VoicesPanel({
   const unplacedByGender = genderFilter === "all" ? 0 : speakableVoices.filter(
     (voice) =>
       matchesVoiceFilters(voice, query, sourceOf(voice.id), activeProvider, "all")
-      && voiceGender(voice, sourceOf(voice.id) === "local") === null,
+      && voiceGender(voice, isLocalEngine(sourceOf(voice.id))) === null,
   ).length;
   // The ones the provider vouches for in Vietnamese come first: in an
   // account of forty-five English character voices, those are the handful
@@ -197,9 +202,7 @@ export function VoicesPanel({
     ...providerOrder
       .map((key) => ({
         key,
-        title: key === "local"
-          ? text("voices.group_local")
-          : PROVIDERS.find((provider) => provider.id === key)?.label ?? key,
+        title: engineTitle(key),
         voices: matched
           .filter((voice) => sourceOf(voice.id) === key && !pinned.has(voice.id))
           .sort(inGroupOrder),
@@ -358,11 +361,11 @@ export function VoicesPanel({
               {providerOptions.length > 1 &&
                 ["all", ...providerOptions].map((key) => {
                   const active = activeProvider === key;
+                  // Not "Tất cả": two more of those follow on the same row,
+                  // and three identical chips read as one filter (13/11).
                   const label = key === "all"
-                    ? text("voices.filter_all")
-                    : key === "local"
-                      ? text("voices.group_local")
-                      : PROVIDERS.find((provider) => provider.id === key)?.label ?? key;
+                    ? text("voices.filter_all_engines")
+                    : ENGINE_NAMES[key] ?? key;
                   return (
                     <Button
                       key={key}
@@ -374,7 +377,7 @@ export function VoicesPanel({
                     >
                       {key === "all"
                         ? null
-                        : key === "local" ? <MonitorIcon /> : <CloudIcon />}
+                        : isLocalEngine(key) ? <MonitorIcon /> : <CloudIcon />}
                       {label}
                     </Button>
                   );
@@ -447,7 +450,7 @@ export function VoicesPanel({
           {/* Said once at the head of the group rather than on every row: it
               is true of all of them, and twenty copies of it is a warning
               nobody reads. The group on this Mac never shows it. */}
-          {(group.key === STARRED ? group.voices.some((voice) => isPaidVoice(voice.id)) : group.key !== "local") && (
+          {(group.key === STARRED ? group.voices.some((voice) => isPaidVoice(voice.id)) : !isLocalEngine(group.key)) && (
             <p className="mb-3 text-xs text-ink-mute">
               {text("voices.paid_preview")}
             </p>

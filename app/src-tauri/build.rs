@@ -33,6 +33,15 @@ fn main() {
     println!("cargo:rustc-link-arg={}", panel_object.display());
     println!("cargo:rustc-link-lib=framework=QuartzCore");
     println!("cargo:rerun-if-changed={}", panel.display());
+    // The drag helper for the Full Disk Access list: AppKit and the system window list only.
+    let helper = std::path::PathBuf::from(&manifest).join("../../native/macos/AccessHelper.m");
+    let helper_object = out_dir.join("access_helper.o");
+    let status = std::process::Command::new("xcrun")
+        .args(["--sdk", "macosx", "clang", "-c", "-fobjc-arc", "-fmodules", "-mmacosx-version-min=15.0", "-O2", "-Wall"])
+        .arg(&helper).arg("-o").arg(&helper_object).status().expect("compile access helper");
+    assert!(status.success(), "access helper failed to compile");
+    println!("cargo:rustc-link-arg={}", helper_object.display());
+    println!("cargo:rerun-if-changed={}", helper.display());
     // System frameworks only; no bundled model or additional dependency.
     let translation = std::path::PathBuf::from(&manifest).join("../../native/macos/Translation.swift");
     let swift_object = out_dir.join("translation.o");

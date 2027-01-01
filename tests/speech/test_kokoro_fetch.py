@@ -81,6 +81,28 @@ class FetchTests(unittest.TestCase):
         self.assertFalse(self.target.exists())
         self.assertEqual(list(self.target.parent.glob(".download-*")), [])
 
+    def test_a_stream_past_the_expected_size_is_aborted_and_leaves_no_file(self) -> None:
+        # S3: a wrong or overridden address must not stream until the disk is full.
+        reports: list[int] = []
+
+        with self.assertRaises(EnglishModelError):
+            _fetch(self.url, self.target, None, reports.append, expected_bytes=len(self.payload) - 1)
+
+        self.assertFalse(self.target.exists())
+        self.assertEqual(list(self.target.parent.glob(".download-*")), [])
+        # It stopped as soon as the cap was passed, not after the whole stream.
+        self.assertLess(max(reports, default=0), len(self.payload))
+
+    def test_a_stream_of_exactly_the_expected_size_lands(self) -> None:
+        _fetch(self.url, self.target, hashlib.sha256(self.payload).hexdigest(), expected_bytes=len(self.payload))
+
+        self.assertEqual(self.target.read_bytes(), self.payload)
+
+    def test_no_expected_size_means_no_cap(self) -> None:
+        _fetch(self.url, self.target, None)
+
+        self.assertEqual(self.target.read_bytes(), self.payload)
+
     def test_a_missing_file_is_an_error_not_an_empty_model(self) -> None:
         with self.assertRaises(Exception):
             _fetch(self.url.replace("model.bin", "gone.bin"), self.target, None)

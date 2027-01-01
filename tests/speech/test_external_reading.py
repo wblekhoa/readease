@@ -584,6 +584,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertFalse(voices[0]["paid"])
         self.assertTrue(all(voice["id"].startswith("elevenlabs:") for voice in paid))
         self.assertTrue(all(voice["id"].count(":") == 2 for voice in paid))
+        self.assertTrue(all(voice["engine"] == "elevenlabs" for voice in paid))
         # ONE model, not every model: the catalogue used to emit models x
         # voices, the same names twice at two prices. The model is a setting;
         # the id still carries it, so the price is still readable off the id.

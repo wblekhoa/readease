@@ -299,9 +299,12 @@ export const TEXT = {
   ],
   "voices.pick": ["Chọn giọng…", "Pick a voice…"],
   "voices.picker": ["Chọn giọng", "Choose a voice"],
+  "voices.picker_search": ["Tìm giọng", "Search voices"],
+  "voices.picker_none": ["Không có giọng nào khớp", "No matching voice"],
   "voices.search": ["Tìm giọng…", "Search voices…"],
   "voices.filter_all_providers": ["Tất cả nhà cung cấp", "All providers"],
   "voices.filter_all": ["Tất cả", "All"],
+  "voices.filter_all_engines": ["Mọi engine", "All engines"],
   "voices.gender_all": ["Tất cả giới tính", "All genders"],
   /* Said rather than left to be inferred. A voice nobody has labelled is not
      a match for either filter, so filtering by Nam hides all thirteen OpenAI
@@ -330,9 +333,24 @@ export const TEXT = {
   "voices.style_storytelling": ["Phong cách kể chuyện", "Storytelling"],
   "voices.style_news": ["Phong cách tin tức", "News"],
   "voices.style_reading": ["Phong cách đọc truyện", "Read-aloud"],
+  // Each VoxCPM2 voice's character, the label's second field.
+  "voices.trait_deep_unhurried": ["Trầm ấm, chậm rãi", "Deep, unhurried"],
+  "voices.trait_old_storyteller_m": ["Ông cụ kể chuyện", "Elderly storyteller"],
+  "voices.trait_newsreader": ["Phát thanh viên", "Newsreader"],
+  "voices.trait_deep_mysterious": ["Trầm, bí ẩn", "Deep, mysterious"],
+  "voices.trait_young_calm": ["Trẻ, trầm tĩnh", "Young, calm"],
+  "voices.trait_southern_accent": ["Giọng miền Nam", "Southern accent"],
+  "voices.trait_young_witty": ["Trẻ, hài hước", "Young, witty"],
+  "voices.trait_warm_gentle": ["Ấm áp, dịu dàng", "Warm, gentle"],
+  "voices.trait_old_storyteller_f": ["Bà kể chuyện", "Grandmother storyteller"],
+  "voices.trait_young_gentle": ["Trẻ, dịu dàng", "Young, gentle"],
+  "voices.trait_young_cheerful": ["Trẻ, vui tươi", "Young, cheerful"],
   "voices.speaks_vi": ["Tiếng Việt", "Vietnamese"],
   "voices.speaks_en": ["Tiếng Anh", "English"],
   "voices.group_local": ["Trên máy", "On this Mac"],
+  // A voice group under the engine that speaks it; the engine's name stays as is.
+  "voices.engine_local": ["{engine} · Trên máy", "{engine} · On this Mac"],
+  "voices.engine_api": ["{engine} · API trả phí", "{engine} · Paid API"],
   "voices.no_match": [
     "Không có giọng nào khớp \"{query}\".",
     "No voice matches \"{query}\".",
@@ -624,11 +642,18 @@ export const TEXT = {
   ],
   "apple.empty": ["Apple Books chưa có mục nào.", "Apple Books has nothing yet."],
   "apple.error.not_permitted": [
-    "macOS chưa cho ReadEase đọc thư mục Apple Books. Cấp quyền Full Disk Access rồi thử lại.",
-    "macOS has not let ReadEase read the Apple Books folder. Grant Full Disk Access and try again.",
+    "macOS chưa cho ReadEase đọc Apple Books. Bật Full Disk Access cho ReadEase, rồi mở lại ReadEase.",
+    "macOS has not let ReadEase read Apple Books. Turn on Full Disk Access for ReadEase, then reopen it.",
   ],
+  "apple.access_line": ["Cần Full Disk Access để đọc Apple Books.", "Full Disk Access is needed to read Apple Books."],
+  "apple.open_access": ["Mở Cài đặt", "Open Settings"],
+  "apple.drag_hint": ["Kéo ReadEase vào danh sách", "Drag ReadEase into the list"],
+  "apple.access_ok": ["Đã cấp quyền.", "Access granted."],
+  "apple.relaunch_reading": ["Đang đọc. Khởi động lại sẽ dừng.", "A reading is playing. Relaunching stops it."],
+  "apple.relaunch_export": ["Đang xuất file. Khởi động lại khi xong.", "An export is running. Relaunch when it ends."],
   "apple.error.encrypted": ["Mục này có DRM, không sao chép được.", "This item is encrypted and cannot be copied."],
   "apple.error.too_large": ["Tệp này quá lớn để nhập.", "This file is too large to import."],
+  "apple.error.book_gone": ["Mục này không còn trong Apple Books.", "This item is no longer in Apple Books."],
   "apple.error.book_missing": ["Không thấy tệp của mục này.", "This item's file could not be found."],
   "apple.error.not_in_library": ["Nhập tài liệu trước rồi mới đồng bộ ghi chú.", "Import the document first, then sync its highlights."],
   "external.steps": [
@@ -650,7 +675,6 @@ export const TEXT = {
     "Bật xong là dùng được ngay. Nếu phím tắt vẫn không đọc, thoát ReadEase rồi mở lại.",
     "It works as soon as it is granted. If the shortcut still does not read, quit ReadEase and reopen it.",
   ],
-  "external.open_system_settings": ["Cài đặt hệ thống", "System Settings"],
   "external.open_settings": ["Mở Cài đặt quyền", "Open permission settings"],
   "external.history_clear": ["Xoá lịch sử", "Clear history"],
   // Paste and scan history kept on this Mac (RE-HIST-001…004).
@@ -717,34 +741,68 @@ export const TEXT = {
   /* Two languages, each with a model of its own, so the section is about
      the models rather than the quality of one of them. The sentences that
      send somebody here ("Cài đặt › Mô hình đọc") name it the same way. */
-  "model.build_standard": ["Tiêu chuẩn · 330 MB", "Standard · 330 MB"],
-  "model.build_maximum": ["Cao nhất · 625 MB", "Highest · 625 MB"],
   "model.in_use": ["Đang dùng", "In use"],
-  "model.low_memory_hint": [
-    "Gợi ý cho máy 8 GB: nhẹ hơn khoảng 0,4 GB RAM, đọc nhanh như nhau",
-    "Suggested for 8 GB Macs: about 0.4 GB lighter, reads just as fast",
-  ],
+  // After the size on the Standard row of an 8 GB Mac: about 0.4 GB lighter, reads as fast.
+  "model.low_memory_hint": ["Hợp máy 8 GB", "Suits 8 GB Macs"],
   "model.use_build": ["Dùng bản này", "Use this build"],
-  "model.not_downloaded": ["Chưa tải", "Not downloaded"],
-  "model.switch_restart": [
-    "Đổi chất lượng sẽ khởi động lại giọng đọc. Bản chưa tải sẽ được tải trước khi dùng.",
-    "Switching restarts the voice. A build that is not downloaded yet is fetched first.",
-  ],
-  "model.spare_remove": ["Xoá để lấy lại dung lượng", "Remove it to reclaim the space"],
-  "model.cancel": ["Huỷ tải", "Cancel download"],
+  "model.cancel": ["Hủy tải", "Cancel download"],
   "model.cancelled": ["Đã huỷ tải. Bản đang dùng giữ nguyên.", "Download cancelled. The build in use is unchanged."],
+  "model.cancelled_kept": ["Đã huỷ tải. Hãy chọn bản dùng trong Thư viện giọng.", "Download cancelled. Choose a build under Voice libraries."],
+  "model.cancelled_none": ["Đã huỷ tải. Chưa có bản VieNeu nào dùng được.", "Download cancelled. No VieNeu build is ready yet."],
+  "model.none_ready": ["Chưa có bản VieNeu nào dùng được.", "No VieNeu build is ready yet."],
+  "model.choose_build": ["Hãy chọn bản dùng trong Thư viện giọng.", "Choose a build under Voice libraries."],
   "model.preparing": ["Đang tải giọng đọc…", "Downloading the voice…"],
   "model.restarting": ["Đang khởi động lại giọng đọc…", "Restarting the voice…"],
   /* Two models, one per language, each downloaded on request: the settings
      row is where somebody chooses which languages this Mac reads. */
-  "model.english_build": ["Kokoro · 330 MB", "Kokoro · 330 MB"],
-  "model.english_ready": ["Đã tải · {size}", "Downloaded · {size}"],
-  "model.download": ["Tải về", "Download"],
-  "model.download_use": ["Tải và dùng", "Download and use"],
-  "model.english_resume": ["Tải tiếp", "Resume"],
-  "model.english_partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
-  "model.english_remove": ["Xoá", "Remove"],
+  "model.download": ["Tải", "Download"],
   "model.english_downloading": ["Đang tải giọng đọc tiếng Anh…", "Downloading the English voice…"],
+  // The VoxCPM2 voices' own section: fourteen voices, both languages.
+  "model.voxcpm_unsupported": ["Cần Mac chip Apple và 16 GB bộ nhớ", "Needs Apple silicon and 16 GB of memory"],
+  "model.voxcpm_no_runtime": ["Chưa có cho máy này", "Not available on this Mac yet"],
+  "model.voxcpm_downloading": ["Đang tải giọng VoxCPM2…", "Downloading the VoxCPM2 voices…"],
+  "model.remove": ["Xóa", "Remove"],
+  "model.resume": ["Tải tiếp", "Resume"],
+  "model.left": ["Còn {size}", "{size} left"],
+  "model.restore_failed": [
+    "Chưa đặt lại được bản VieNeu đang dùng. Hãy chọn lại trong Thư viện giọng.",
+    "Could not switch back to the VieNeu build in use. Choose it again under Voice libraries.",
+  ],
+  "model.partial": ["Tải chưa xong · {size} đã về máy", "Download unfinished · {size} on this Mac"],
+  // RE-VOICE-019: one list of the libraries on this Mac, and the confirm before any Remove (RE-VOICE-020).
+  "voicelib.title": ["Thư viện giọng", "Voice libraries"],
+  "voicelib.used": ["{size} trên máy", "{size} on this Mac"],
+  "voicelib.meta": ["{count} giọng · {size}", "{count} {count|voice|voices} · {size}"],
+  "voicelib.meta_here": ["{count} giọng · {size} trên máy", "{count} {count|voice|voices} · {size} on this Mac"],
+  "voicelib.meta_fetch": ["{count} giọng · tải {size}", "{count} {count|voice|voices} · {size} to download"],
+  "voicelib.fetch_size": ["tải {size}", "{size} to download"],
+  "voicelib.download": ["Tải", "Download"],
+  "voicelib.removing": ["Đang xóa…", "Removing…"],
+  "voicelib.switch_failed": [
+    "Không chuyển được sang bản kia, nên chưa xóa.",
+    "Could not switch to the other build, so nothing was removed.",
+  ],
+  "voicelib.not_removed": ["Chưa xóa xong. Thử lại sau.", "Could not finish removing. Try again later."],
+  "voicelib.busy": ["Chờ việc đang chạy xong", "Wait for the current task to finish"],
+  "voicelib.name_fp32": ["VieNeu Cao nhất", "VieNeu Highest"],
+  "voicelib.name_int8": ["VieNeu Tiêu chuẩn", "VieNeu Standard"],
+  "voicelib.build_fp32": ["Cao nhất", "Highest"],
+  "voicelib.build_int8": ["Tiêu chuẩn", "Standard"],
+  "voicelib.cancel": ["Hủy", "Cancel"],
+  "voicelib.remove_title": ["Xóa {name}?", "Remove {name}?"],
+  "voicelib.remove_frees": ["Trả lại {size}.", "Frees {size}."],
+  "voicelib.remove_lost": ["{count} giọng sẽ không dùng được.", "{count} {count|voice|voices} will no longer be available."],
+  "voicelib.remove_spare": ["Giọng VieNeu sẽ đọc bằng bản {build}.", "VieNeu voices will read with the {build} build."],
+  "voicelib.remove_in_use": ["Đang dùng: {voices}.", "In use: {voices}."],
+  "voicelib.remove_last": [
+    "Sau khi xóa, máy chưa đọc được gì cho tới khi tải lại.",
+    "After this, nothing on this Mac can read until you download again.",
+  ],
+  "voicelib.use_selected": ["giọng đang chọn", "selected voice"],
+  "voicelib.use_translation": ["giọng dịch", "translation voice"],
+  "voicelib.use_favorite": ["yêu thích", "favourite"],
+  "voicelib.use_books": ["{count} cuốn sách", "{count} {count|book|books}"],
+  "voicelib.use_more": ["và {count} giọng khác", "and {count} more"],
   "transfer.title": [
     "Xem trước rồi chuyển ghi chú sang bản kia",
     "Preview your notes, then move them to the other copy",
@@ -840,14 +898,7 @@ export const TEXT = {
      to add to it (owner, 15/09: "một nơi thống kê để user quản lý và tải
      model hoặc nhập API"). */
   "hub.title": ["Giọng đọc & mô hình", "Voices & models"],
-  "hub.caption": [
-    "Máy này đọc được gì, bằng giọng nào. Tải mô hình hoặc nhập khoá API ở đây.",
-    "What this Mac reads, and with which voices. Download a model or add an API key here.",
-  ],
-  "hub.readable": ["Đọc được", "Can read"],
-  "hub.unreadable": ["Chưa đọc được", "Cannot read yet"],
-  "hub.local_vi": ["Mô hình VieNeu trên máy · {count} giọng", "VieNeu model on this Mac · {count} {count|voice|voices}"],
-  "hub.local_en": ["Mô hình Kokoro trên máy · {count} giọng", "Kokoro model on this Mac · {count} {count|voice|voices}"],
+  "hub.local": ["{engines} trên máy · {count} giọng", "{engines} on this Mac · {count} {count|voice|voices}"],
   "hub.api_voices": ["API · {count} giọng", "API · {count} {count|voice|voices}"],
   "hub.how_to_read": ["Tải mô hình về máy, hoặc nhập khoá API bên dưới.", "Download a model, or add an API key below."],
   "hub.section_api": ["Giọng API", "API voices"],
@@ -858,6 +909,7 @@ export const TEXT = {
   "hub.manage": ["Quản lý…", "Manage…"],
   "hub.section_translation": ["Dịch", "Translation"],
   "hub.translate_using_auto": ["Tự chọn · đang dùng {provider}", "Automatic · using {provider}"],
+  "hub.translator_name": ["Bộ dịch ReadEase", "ReadEase translator"],
   "hub.translator_build": ["Bộ dịch ReadEase · 1,1 GB", "ReadEase translator · 1.1 GB"],
   "hub.translator_hint": ["Dịch Anh ↔ Việt ngay trên máy, không cần gói Apple hay app khác.", "English ↔ Vietnamese on this Mac, with no Apple packs or other apps."],
   "hub.translator_ready": ["Đã tải về máy này", "Downloaded to this Mac"],
@@ -934,6 +986,7 @@ export const TEXT = {
   "language.en": ["tiếng Anh", "English"],
   "reader.selection": ["Đọc phần đã chọn", "Read selection"],
   "player.warming": ["Đang chuẩn bị giọng đọc…", "Preparing the voice…"],
+  "player.warming_voxcpm": ["Đang mở giọng VoxCPM2… Lần đầu có thể mất đến một phút.", "Opening the VoxCPM2 voice… The first time can take up to a minute."],
   /* What a screen reader hears when the reading changes state (HIG 4.2).
      Six sentences, and no more: a live region that speaks on every change
      is a live region people turn off. */
@@ -1190,6 +1243,21 @@ const RUNTIME_EN: Record<string, string> = {
   "Đang tải bộ dịch (khoảng 1,1 GB)…": "Downloading the translator (about 1.1 GB)…",
   "Chưa tải được bộ dịch. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the translator. Check your connection and free space, then try again.",
   "Tệp bộ dịch tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded translator does not match the verified file. Try downloading again.",
+  // The VoxCPM2 voice's download, in the same voice as the translator's.
+  "Giọng VoxCPM2 đã sẵn sàng.": "The VoxCPM2 voice is ready.",
+  // The engine says this phase without a size (`voxcpm/model.py`, which a test
+  // keeps translated): the row's size comes from the status.
+  "Đang tải giọng VoxCPM2…": "Downloading the VoxCPM2 voices…",
+  "Chưa tải được giọng VoxCPM2. Kiểm tra kết nối mạng và dung lượng trống, rồi thử lại.": "Could not download the VoxCPM2 voice. Check your connection and free space, then try again.",
+  "Tệp giọng VoxCPM2 tải về không khớp bản đã kiểm định. Hãy thử tải lại.": "The downloaded VoxCPM2 voice does not match the verified file. Try downloading again.",
+  "Máy này chưa có bộ chạy giọng VoxCPM2, nên chưa tải giọng được.": "This Mac does not have the VoxCPM2 runtime yet, so the voice cannot be downloaded.",
+  "Giọng VoxCPM2 vừa dừng giữa chừng. Hãy đọc lại câu này.": "The VoxCPM2 voice stopped partway. Read this sentence again.",
+  "Giọng VoxCPM2 không đọc được câu này.": "The VoxCPM2 voice could not read this sentence.",
+  "Giọng VoxCPM2 chưa có trên máy này.": "The VoxCPM2 voice is not on this Mac yet.",
+  "Không khởi động được giọng VoxCPM2.": "The VoxCPM2 voice could not start.",
+  "Giọng VoxCPM2 không trả lời.": "The VoxCPM2 voice is not responding.",
+  "Giọng VoxCPM2 đã dừng.": "The VoxCPM2 voice stopped.",
+  "Giọng VoxCPM2 trả lời sai.": "The VoxCPM2 voice gave a reply it should not have.",
   "Giọng đọc tiếng Anh chưa được tải về máy.": "The English voice has not been downloaded to this Mac.",
   "Không thể tải giọng đọc tiếng Anh. Hãy kiểm tra mạng và thử lại.": "Could not download the English voice. Check your connection and try again.",
   "Máy đã hết dung lượng trống nên chưa tải xong giọng đọc tiếng Anh. Hãy giải phóng bớt dung lượng rồi thử lại.": "This Mac ran out of free space before the English voice finished downloading. Free some space and try again.",
@@ -1321,8 +1389,14 @@ const RUNTIME_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
  * so a transport failure never gets dressed up as an engine sentence. */
 const ENGINE_REFUSAL = /^engine refused [\w.]+: /;
 
+/** The engine's own lead-in to a failure it reports: `model.prepare failed: `.
+ * Dotted lowercase method names only, so a sentence that happens to contain
+ * "failed:" is never cut. */
+const ENGINE_FAILED = /^[a-z_]+(\.[a-z_]+)+ failed: /;
+
 /** One engine sentence, said in the language the interface is set to. */
 export function runtime(message: string): string {
+  message = message.replace(ENGINE_FAILED, "");
   if (currentLanguage() === "vi") return message;
   const exact = RUNTIME_EN[message];
   if (exact !== undefined) return exact;

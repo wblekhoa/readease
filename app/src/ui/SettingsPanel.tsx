@@ -36,8 +36,10 @@ import { GroupedRow, GroupedSection, Scrim, SettingsPage, useDismiss } from "./p
 import { ChevronDownIcon, CloseIcon, VoiceSwitchIcon } from "./icons";
 import { ReadingLimits } from "./CostPanel";
 import { isPaidVoice, providerLabel, providerOf } from "./readingCost";
-import { ModelProgress, ModelRows } from "./ModelPanel";
-import { sourcesLine } from "./SourcesHub";
+import { ModelProgress } from "./ModelPanel";
+import { VoiceLibraryRows } from "./VoiceLibrary.tsx";
+import { librariesForLanguage } from "./voiceLibrary";
+import { sourcesLine, type LibraryId } from "./readingSources";
 import {
   LANGUAGES,
   offeredFor,
@@ -108,6 +110,8 @@ export function SettingsPanel({
   pronunciations,
   onPronunciations,
   output = null,
+  onRemove,
+  confirming = false,
   onClose,
 }: {
   /** Over its footer button (popover), centred over a scrim (sheet), or a
@@ -169,6 +173,10 @@ export function SettingsPanel({
   onPronunciations: () => void;
   /** The device the voice plays through, from the host (HIG 3.21). */
   output?: { name: string; default: boolean } | null;
+  /** Asks to remove a library; the app opens the confirm. */
+  onRemove: (id: LibraryId, opener?: HTMLElement) => void;
+  /** The confirm is open: this panel must not dismiss itself under it. */
+  confirming?: boolean;
   onClose: () => void;
 }) {
   // RE-PLAY-029: Scan and Paste each read through translation when their own
@@ -187,7 +195,7 @@ export function SettingsPanel({
   // download runs, which is the one moment closing hides work in progress.
   const centered = presentation === "sheet";
   // A page is left by going elsewhere, not dismissed by a click beside it.
-  const panel = useDismiss(onClose, !downloading && presentation !== "page");
+  const panel = useDismiss(onClose, !downloading && !confirming && presentation !== "page");
 
   const offered = offeredFor(voices, shortlist, voiceId, readingLanguage);
   const current = voices.find((voice) => voice.id === voiceId);
@@ -273,7 +281,7 @@ export function SettingsPanel({
                 subtitle={voicesError ? `${text("voices.unavailable")} (${voicesError})` : text("settings.no_voice_hint")}
               />
             </GroupedSection>
-            <ModelRows language={readingLanguage} models={models} reading={reading} />
+            <VoiceLibraryRows only={librariesForLanguage(readingLanguage, voices)} models={models} voices={voices} reading={reading} onRemove={onRemove} />
             <div className="mt-4 flex justify-end">
               <Button size="sm" disabled={downloading} onClick={onOpenHub}>{text("hub.title")}…</Button>
             </div>

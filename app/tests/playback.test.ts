@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { IDLE, playback, type Playback } from "../src/ui/playback.ts";
+import { IDLE, playback, type Playback, warmingKey } from "../src/ui/playback.ts";
 
 function run(events: Parameters<typeof playback>[1][], from: Playback = IDLE) {
   return events.reduce(playback, from);
@@ -67,4 +67,11 @@ test("first audio only clears warming, it never changes the reading", () => {
 test("a reading that ends badly reports the error and stops", () => {
   const after = run([{ type: "start" }, { type: "done", error: "boom" }]);
   assert.deepEqual(after, { reading: "idle", warming: false, error: "boom" });
+});
+
+test("only a VoxCPM2 voice warns that its first opening can take a minute", () => {
+  assert.equal(warmingKey("voxcpm:hoang-nam"), "player.warming_voxcpm");
+  for (const other of ["", "kokoro:af_heart", "Bình An", "elevenlabs:x"]) {
+    assert.equal(warmingKey(other), "player.warming");
+  }
 });

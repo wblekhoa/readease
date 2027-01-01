@@ -197,7 +197,7 @@ export function Transfer() {
           actions={
             /* The sheet is empty apart from this, so the choosing gets room
                to stand in rather than a tight stack (owner, 09/09). */
-            <div className="flex w-full flex-col items-center gap-7">
+            <div className="flex w-full flex-col items-center gap-10">
               <div className="text-center">
                 <SectionTitle>{text("transfer.title")}</SectionTitle>
                 <p className="m-0 mt-0.5 text-sm text-ink-mute">

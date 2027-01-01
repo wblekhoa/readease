@@ -18,8 +18,10 @@ from vieneu_reader.speech.preferences import (
 )
 from vieneu_reader.speech.vieneu import (
     CODEC_DIRECTORY,
+    CODEC_FILES,
     CODEC_REVISION,
     MODEL_DIRECTORY,
+    MODEL_FILES,
     DEFAULT_PRECISION,
     MODEL_REVISION,
     PRECISIONS,
@@ -167,6 +169,63 @@ class ExistingInstallTests(unittest.TestCase):
                 self.assertFalse(self.engine("int8")._marker_matches())
 
 
+class WholeBuildTests(unittest.TestCase):
+    """Whether a build is whole is the engine's call: files, codec, marker."""
+
+    def setUp(self):
+        self.temp_dir = TemporaryDirectory()
+        self.models = Path(self.temp_dir.name) / "Models"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def engine(self, precision="int8"):
+        return VieNeuSpeechEngine(
+            self.models, sdk_factory=lambda **kwargs: None, precision=precision
+        )
+
+    def lay_down(self, precision, *, codec=True, marker=True, skip=None):
+        folder = self.models / MODEL_DIRECTORY / PRECISIONS[precision]
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in MODEL_FILES:
+            if name != skip:
+                (folder / name).write_bytes(b"x")
+        if codec:
+            root = self.models / CODEC_DIRECTORY
+            root.mkdir(parents=True, exist_ok=True)
+            for name in CODEC_FILES:
+                (root / name).write_bytes(b"x")
+        if marker:
+            self.engine(precision)._write_ready_marker()
+
+    def test_a_build_with_everything_is_whole(self):
+        self.lay_down("int8")
+        self.lay_down("fp32")
+        self.assertEqual(self.engine().builds_ready(), {"int8": True, "fp32": True})
+
+    def test_the_spare_build_is_judged_like_the_one_in_use(self):
+        self.lay_down("fp32")
+        self.assertEqual(self.engine("int8").builds_ready(), {"int8": False, "fp32": True})
+        self.assertTrue(self.engine("fp32").is_model_ready)
+
+    def test_a_missing_model_file_is_not_whole(self):
+        self.lay_down("int8", skip="vieneu_backbone_shared.data")
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_missing_codec_is_not_whole(self):
+        self.lay_down("int8", codec=False)
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_missing_ready_marker_is_not_whole(self):
+        self.lay_down("int8", marker=False)
+        self.assertFalse(self.engine().builds_ready()["int8"])
+
+    def test_a_marker_for_the_other_build_does_not_vouch(self):
+        self.lay_down("fp32")
+        self.lay_down("int8", marker=False)
+        self.assertEqual(self.engine("fp32").builds_ready(), {"int8": False, "fp32": True})
+
+
 class RemovingAnUnusedBuildTests(unittest.TestCase):
     """One build is downloaded at a time; the other must not be stuck there."""
 
@@ -212,12 +271,20 @@ class RemovingAnUnusedBuildTests(unittest.TestCase):
         self.assertTrue((self.codec / "keep-me").exists())
 
     # RE-VOICE-003
-    def test_the_build_in_use_is_refused(self):
-        """Removing what the app is reading with would break a working install."""
-        with self.assertRaises(ValueError):
-            self.engine("fp32").remove_build("fp32")
+    def test_the_build_in_use_can_be_removed_and_is_released(self):
+        """The reader may remove the build in use after confirming; the loaded
+        SDK is dropped first, so nothing keeps reading files that are gone."""
+        engine = self.engine("fp32")
+        engine._sdk = object()
 
-        self.assertTrue((self.root / "onnx_update").exists())
+        removed = engine.remove_build("fp32")
+
+        self.assertTrue(removed)
+        self.assertIsNone(engine._sdk)
+        self.assertFalse((self.root / "onnx_update").exists())
+        # The other build and the codec stay.
+        self.assertTrue((self.root / "onnx_int8").exists())
+        self.assertTrue((self.codec / "keep-me").exists())
 
     def test_a_build_this_version_does_not_know_is_refused(self):
         with self.assertRaises(ValueError):

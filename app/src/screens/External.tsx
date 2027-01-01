@@ -5,7 +5,6 @@ import {
   requestAccessibilityPermission,
 } from "tauri-plugin-macos-permissions-api";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { text, type TextKey } from "../i18n";
 import { Button, IconButton, Kbd, Notice, SectionTitle, Surface, Switch } from "../ui/controls";
 import { ArrowLeftIcon, CursorTextIcon, InfoIcon, PlayIcon } from "../ui/icons";
@@ -14,9 +13,6 @@ import { ScanEntry, type ExternalEntry } from "../ui/ScanEntry";
 export type { ExternalEntry } from "../ui/ScanEntry";
 import { currentPart, isOpen, summarise } from "../ui/scanHistory";
 import { comboFromEvent, displayShortcut } from "../ui/useShortcut";
-
-const ACCESSIBILITY_PANE =
-  "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
 export function External({
   focusAt = null,
@@ -286,9 +282,6 @@ export function External({
               }}
             >
               {text("external.open_settings")}
-            </Button>
-            <Button className="px-3" onClick={() => void openUrl(ACCESSIBILITY_PANE)}>
-              {text("external.open_system_settings")}
             </Button>
           </div>
           {asked && (

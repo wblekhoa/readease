@@ -17,6 +17,8 @@ Two details cost real debugging time and are load-bearing:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import fnmatch
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -41,6 +43,7 @@ _LIBRARY_CONTAINER = (
 _LIBRARY_GLOB = ("BKLibrary", "BKLibrary*.sqlite")
 _ANNOTATION_GLOB = ("AEAnnotation", "AEAnnotation*.sqlite")
 _SIDECARS = ("-wal", "-shm")
+_NOT_PERMITTED = "ReadEase chưa được phép đọc thư mục Apple Books."
 
 
 class AppleBooksUnavailable(RuntimeError):
@@ -150,13 +153,32 @@ def _as_int(value: object) -> int:
 
 
 def _newest(directory: Path, pattern: str) -> Path | None:
-    """Most recently written match - lexicographic order puts -9 after -10."""
+    """Most recently written match - lexicographic order puts -9 after -10.
 
-    candidates = sorted(
-        (path for path in directory.glob(pattern) if path.is_file()),
-        key=lambda path: path.stat().st_mtime,
-    )
-    return candidates[-1] if candidates else None
+    A folder macOS will not list is told apart from one that is not there:
+    `Path.glob` swallows the refusal and returns nothing, which made a Mac that
+    only needed Full Disk Access read as "no Apple Books on this Mac".
+    """
+
+    try:
+        names = os.listdir(directory)
+    except PermissionError as error:
+        raise AppleBooksNotPermitted(_NOT_PERMITTED) from error
+    except OSError:
+        return None
+    candidates = []
+    for name in names:
+        if not fnmatch.fnmatch(name, pattern):
+            continue
+        try:
+            path = directory / name
+            if path.is_file():
+                candidates.append((path.stat().st_mtime, path))
+        except PermissionError as error:
+            raise AppleBooksNotPermitted(_NOT_PERMITTED) from error
+        except OSError:
+            continue
+    return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
 def default_library_database() -> Path | None:
@@ -244,9 +266,7 @@ class AppleBooksLibrary:
         try:
             present = Path(database).is_file()
         except PermissionError as error:
-            raise AppleBooksNotPermitted(
-                "ReadEase chưa được phép đọc thư mục Apple Books."
-            ) from error
+            raise AppleBooksNotPermitted(_NOT_PERMITTED) from error
         if not present:
             raise AppleBooksUnavailable(
                 "Không tìm thấy dữ liệu Apple Books trên máy này."
@@ -268,9 +288,7 @@ class AppleBooksLibrary:
                         # unreadable is not, and falls through to the handler below.
                         continue
             except PermissionError as error:
-                raise AppleBooksNotPermitted(
-                    "ReadEase chưa được phép đọc thư mục Apple Books."
-                ) from error
+                raise AppleBooksNotPermitted(_NOT_PERMITTED) from error
             except OSError as error:
                 raise AppleBooksUnreadable(
                     "Không đọc được dữ liệu Apple Books. Hãy thử lại sau."

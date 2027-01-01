@@ -17,6 +17,20 @@ here; REQ-IDs were introduced on 2026-10-10, so only releases whose shipped beha
 The landing page `wblekhoa.github.io/readease` links the newest release at view time, and the author's portfolio presents the
 product at `website:/projects/readease`.
 
+## Next release (not yet shipped)
+- **What changed for users**:
+  - Fourteen VoxCPM2 Vietnamese voices, optional: one download of about 3.3 GB under Voices & models brings all of them, on a Mac with Apple silicon and 16 GB of memory. The first sentence after installing can take up to a minute, and the app says so.
+  - The speech runtime (onnxruntime) used to start its own usage reporting once a voice loaded, which `PRIVACY.md` says ReadEase does not do; it is now switched off. This should also prevent a rare crash when the engine quits (not yet measured on the shipped app).
+  - The voice library now asks the engine whether a Vietnamese build is whole, instead of guessing from its size: a download cut off partway reads as unfinished with **Tải tiếp**, and a whole Standard build never does. After a cancelled download on a Mac with no usable Vietnamese build, the note no longer asks the person to choose one.
+  - Apple Books sync on a Mac that has not granted Full Disk Access now says so, with a button to open the right System Settings pane, instead of claiming Apple Books has no data.
+  - The Apple Books sheet on a Mac without Full Disk Access now hides Sync and shows one row: **Mở Cài đặt** opens the right pane with a small panel beside it holding the ReadEase icon to drag in; the sheet notices the grant on its own and shows the normal sheet with "Đã cấp quyền."; if the Mac still refuses after you come back from Settings, a quiet **Khởi động lại** button appears (it asks first while a reading plays), and the sheet reopens once after a restart (not yet tried against a real macOS grant).
+  - Opening Full Disk Access from the Apple Books sheet now also shows a small floating panel beside System Settings with the ReadEase icon to drag into the list (not yet tried against a real drag).
+  - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
+  - The menu bar icon shown while a reading plays is now a one-colour symbol like the other menu bar icons (macOS tints it for light and dark bars) instead of the full-colour app icon
+- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-016, RE-VOICE-017, RE-VOICE-018, RE-VOICE-023, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
+- **Channel**: not released yet.
+- **Shown in**: GitHub release notes (to add when released).
+
 ## v0.1.29 · 2026-12-14
 - **What changed for users**:
   - Menus open on the side of their button that has room and stay inside the window, so the Apple Books sheet's import/sync menu is no longer cut off at the bottom (#117). The voice list uses the same placement rule.

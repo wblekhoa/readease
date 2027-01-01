@@ -164,11 +164,15 @@ def _fetch(
     target: Path,
     expected_sha256: str | None,
     progress: Progress | None = None,
+    expected_bytes: int | None = None,
 ) -> None:
     """One file, to a temp name beside the target, checked, then renamed.
 
     `progress` is called every megabyte; whatever it raises - a cancel -
-    leaves nothing behind, since the temp file goes in the `finally`."""
+    leaves nothing behind, since the temp file goes in the `finally`.
+    `expected_bytes`, when given, is the most the file may hold: a stream
+    that would pass it is cut off before that block is written, so a wrong
+    address cannot fill the disk. Without it nothing is capped."""
 
     import requests
 
@@ -186,6 +190,8 @@ def _fetch(
             with requests.get(url, stream=True, timeout=60) as response:
                 response.raise_for_status()
                 for block in response.iter_content(1 << 16):
+                    if expected_bytes is not None and landed + len(block) > expected_bytes:
+                        raise EnglishModelError(_mismatch_message(target.name))
                     handle.write(block)
                     digest.update(block)
                     landed += len(block)

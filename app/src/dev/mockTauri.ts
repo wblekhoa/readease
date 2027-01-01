@@ -330,6 +330,8 @@ type ShelfRow = {
   language_set?: boolean;
   language_detected?: string;
   damaged?: boolean;
+  /** The voice that last read it (RE-VOICE-016). */
+  voice_id?: string | null;
 };
 const LIBRARY: ShelfRow[] = [
   {
@@ -465,6 +467,7 @@ const FAIL_SAID = new URLSearchParams(window.location.search).get("said")
  */
 const VOICE_FAIL = new URLSearchParams(window.location.search).get("voicefail");
 const KEY_FAIL = new URLSearchParams(window.location.search).get("keyfail");
+const REMOVE_SLOW = new URLSearchParams(window.location.search).get("remove") === "slow";
 const DOWNLOAD_HOLD = new URLSearchParams(window.location.search).get("download") === "hold";
 let mockExportId = 100;
 let activeMockExport: number | null = null;
@@ -490,6 +493,16 @@ const EMPTY = new Set(
     .filter(Boolean),
 );
 const isEmpty = (name: string) => EMPTY.has(name) || EMPTY.has("all");
+/* `?apple=denied` is the Apple Books sheet on a Mac that has not granted Full
+   Disk Access: the shelf request fails the way the engine reports it. */
+const APPLE_DENIED = new URLSearchParams(window.location.search).get("apple") === "denied";
+/* The person flips the switch in System Settings: the next shelf read works.
+   `window.grantAppleBooks()` is that flip for a Mac that applies it at once;
+   a relaunch (`plugin:process|restart`) is it for a Mac that needs a restart.
+   `?reading=busy` has a reading playing, for the relaunch question. */
+let appleGranted = false;
+(window as unknown as { grantAppleBooks: () => void }).grantAppleBooks = () => { appleGranted = true; };
+const READING_BUSY = new URLSearchParams(window.location.search).get("reading") === "busy";
 // Empty is the starting shelf, not a permanent ban on subsequent imports.
 if (isEmpty("library")) LIBRARY.splice(0);
 
@@ -650,12 +663,32 @@ const VOICES = [
 /* The English model's voices, in the engine's own label shape, listed only
  * while the model is downloaded - exactly the rule the engine follows. */
 const ENGLISH_VOICES = [
-  { id: "af_heart", label: "Heart — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "af_bella", label: "Bella — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "af_nicole", label: "Nicole — Nữ · Mỹ", languages: ["en"], gender: "female" },
-  { id: "am_michael", label: "Michael — Nam · Mỹ", languages: ["en"], gender: "male" },
-  { id: "am_fenrir", label: "Fenrir — Nam · Mỹ", languages: ["en"], gender: "male" },
-  { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male" },
+  { id: "af_heart", label: "Heart — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "af_bella", label: "Bella — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "af_nicole", label: "Nicole — Nữ · Mỹ", languages: ["en"], gender: "female", engine: "kokoro" },
+  { id: "am_michael", label: "Michael — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
+  { id: "am_fenrir", label: "Fenrir — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
+  { id: "am_puck", label: "Puck — Nam · Mỹ", languages: ["en"], gender: "male", engine: "kokoro" },
+];
+
+/* The fourteen VoxCPM2 voices, as the engine names them (voxcpm/voices.py),
+ * listed only while `MODEL.voxcpm` is ready - as the engine lists them - so
+ * Remove takes them out of the list here too. */
+const VOXCPM_VOICES = [
+  { id: "voxcpm:bao-lam", label: "Bảo Lâm — Nam · Trầm ấm, chậm rãi", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:ong-khang", label: "Ông Khang — Nam · Ông cụ kể chuyện", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:hoang-nam", label: "Hoàng Nam — Nam · Phát thanh viên", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:gia-phong", label: "Gia Phong — Nam · Trầm, bí ẩn", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:khai-minh", label: "Khải Minh — Nam · Trẻ, trầm tĩnh", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:tan-loc", label: "Tấn Lộc — Nam · Giọng miền Nam", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:minh-khoi", label: "Minh Khôi — Nam · Trẻ, hài hước", languages: ["vi"], gender: "male", engine: "voxcpm" },
+  { id: "voxcpm:thu-ha", label: "Thu Hà — Nữ · Ấm áp, dịu dàng", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ba-lan", label: "Bà Lan — Nữ · Bà kể chuyện", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:thanh-van", label: "Thanh Vân — Nữ · Phát thanh viên", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ngoc-tram", label: "Ngọc Trâm — Nữ · Trầm, bí ẩn", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:hoai-thuong", label: "Hoài Thương — Nữ · Trẻ, dịu dàng", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:diem-my", label: "Diễm My — Nữ · Giọng miền Nam", languages: ["vi"], gender: "female", engine: "voxcpm" },
+  { id: "voxcpm:ha-vy", label: "Hạ Vy — Nữ · Trẻ, vui tươi", languages: ["vi"], gender: "female", engine: "voxcpm" },
 ];
 
 /* A reading that actually runs.
@@ -831,7 +864,12 @@ const SETTINGS: Record<string, string | number | null> = {
    the provider that bills COUNTED credits, so its figure is a ceiling
    ("tối đa") with a unit count under it (27/09: never on a screen). */
 const PAID_VOICE = new URLSearchParams(window.location.search).get("voice");
-const EPHEMERAL = PAID_VOICE === "paid" || PAID_VOICE === "elevenlabs" || TRANSLATION_TARGET !== null;
+/* The voice-library cells (`?voice=voxcpm`, `?favorites=voxcpm`, `?bookvoice=1`,
+   `?vieneu=`, `?voxcpm=`, `?remove=slow`) show one state of the page: kept,
+   they would follow every later cell. */
+const PAGE_ONLY = ["voxcpm", "vieneu", "remove", "bookvoice", "favorites"]
+  .some((name) => new URLSearchParams(window.location.search).has(name)) || PAID_VOICE === "voxcpm";
+const EPHEMERAL = PAID_VOICE === "paid" || PAID_VOICE === "elevenlabs" || TRANSLATION_TARGET !== null || PAGE_ONLY;
 // `?translation_sources=paste` (or `scan,paste`) picks where it applies; left
 // out, the setting reads back Scan-only, like one saved before RE-PLAY-029.
 const TRANSLATION_SOURCES = new URLSearchParams(location.search).get("translation_sources");
@@ -851,6 +889,11 @@ function rememberSettings() {
 /* Apple Books, as the panel sees it: one already in the library, one to
  * import, one purchased (encrypted), one without highlights. Import and
  * sync mutate the shelf so the flow can be watched end to end. */
+/* What the status says of the VoxCPM2 download: the weights, what they weigh on
+ * disk, and the runtime archive a build that pins one would add. */
+const VOXCPM_WEIGHTS_BYTES = 3_225_461_623;
+const VOXCPM_ON_DISK_BYTES = 3_225_463_910;
+const VOXCPM_RUNTIME_BYTES = 85_700_000;
 /* The model the app thinks is installed - mutable, because switching build
  * and removing a spare are the two things the model panel DOES, and a
  * fixture that never changes cannot show either of them happening. */
@@ -858,13 +901,19 @@ const MODEL: {
   ready: boolean;
   precision: string | null;
   installed: Record<string, number>;
+  whole: Record<string, boolean>;
   memory_bytes: number;
   english: { ready: boolean; installed: number; download_bytes: number };
   translator: { ready: boolean; installed: number; download_bytes: number; path: string | null };
+  voxcpm: {
+    ready: boolean; supported: boolean; runtime: boolean; runtime_download: boolean; runtime_current: boolean;
+    weights_ready: boolean; voices: number; installed: number; download_bytes: number;
+  };
 } = {
   ready: true,
   precision: "fp32",
   installed: { fp32: 626_000_000 },
+  whole: { fp32: true, int8: false },
   // `?memory=8` shows what an 8 GB Mac sees (the Standard build suggested).
   memory_bytes: (Number(new URLSearchParams(globalThis.location?.search ?? "").get("memory")) || 64) * 1024 ** 3,
   // The English model, downloaded: its voices are in the list below. `?english=missing`
@@ -873,7 +922,45 @@ const MODEL: {
   // RE-PLAY-031: ReadEase's own translator, not downloaded - a fresh install.
   // `?translator=ready` starts with it on this Mac.
   translator: { ready: false, installed: 0, download_bytes: 1_133_080_448, path: null },
+  // The VoxCPM2 voices, not downloaded on a Mac that has their runtime and
+  // whose build pins none (the real app today: `runtime_download` false).
+  // `?voxcpm=1` starts with them here; `?voxcpm=unsupported` and
+  // `?voxcpm=no_runtime` show the two rows with no button; `?voxcpm=pin`
+  // shows a build that pins a runtime, with nothing here yet;
+  // `?voxcpm=runtime` the weights whole and the runtime still to fetch.
+  voxcpm: {
+    ready: false, supported: true, runtime: true, runtime_download: false, runtime_current: true,
+    weights_ready: false, voices: 14, installed: 0, download_bytes: VOXCPM_WEIGHTS_BYTES,
+  },
 };
+{
+  const voxcpm = new URLSearchParams(window.location.search).get("voxcpm");
+  if (voxcpm === "1") MODEL.voxcpm = { ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES, download_bytes: 0 };
+  if (voxcpm === "unsupported") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false };
+  if (voxcpm === "no_runtime") MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false, runtime_current: false };
+  // A pinned runtime, nothing here: Download brings the runtime and the weights as one.
+  if (voxcpm === "pin") {
+    MODEL.voxcpm = { ...MODEL.voxcpm, runtime: false, runtime_download: true, runtime_current: false, download_bytes: VOXCPM_WEIGHTS_BYTES + VOXCPM_RUNTIME_BYTES };
+  }
+  // The weights whole, the runtime to fetch: Resume, and the size is the archive alone.
+  if (voxcpm === "runtime") {
+    MODEL.voxcpm = {
+      ...MODEL.voxcpm, runtime: false, runtime_download: true, runtime_current: false,
+      weights_ready: true, installed: VOXCPM_ON_DISK_BYTES, download_bytes: VOXCPM_RUNTIME_BYTES,
+    };
+  }
+  // A download that stopped half way: bytes on disk, weights not whole.
+  if (voxcpm === "partial") MODEL.voxcpm = { ...MODEL.voxcpm, installed: 1_400_000_000 };
+  // Whole on disk, but this Mac can no longer run it: Remove is the only row action.
+  if (voxcpm === "unsupported_ondisk") MODEL.voxcpm = { ...MODEL.voxcpm, supported: false, installed: 3_225_463_910 };
+}
+{
+  // `?vieneu=both`: both VieNeu builds on disk, so either can be removed after
+  // the other takes over. `?vieneu=int8`: only the smaller build, the one in use.
+  const vieneu = new URLSearchParams(window.location.search).get("vieneu");
+  if (vieneu === "both") { MODEL.installed = { fp32: 626_000_000, int8: 330_000_000 }; MODEL.whole = { fp32: true, int8: true }; }
+  if (vieneu === "int8") { MODEL.precision = "int8"; MODEL.installed = { int8: 330_000_000 }; MODEL.whole = { fp32: false, int8: true }; }
+}
 if (new URLSearchParams(window.location.search).get("translator") === "ready") {
   MODEL.translator = { ready: true, installed: 1_133_080_448, download_bytes: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
 }
@@ -894,6 +981,7 @@ if (new URLSearchParams(window.location.search).get("model") === "missing") {
   MODEL.ready = false;
   MODEL.precision = null;
   MODEL.installed = {};
+  MODEL.whole = { fp32: false, int8: false };
   MODEL.english = { ...MODEL.english, ready: false, installed: 0 };
   for (const key of Object.keys(SETTINGS)) if (key.endsWith("_api_key")) delete SETTINGS[key];
 }
@@ -903,6 +991,12 @@ if (new URLSearchParams(window.location.search).get("model") === "missing") {
 if (PAID_VOICE === "paid") {
   SETTINGS.openai_api_key = "set";
   SETTINGS.voice = "openai:gpt-4o-mini-tts:marin";
+}
+/* `?voice=voxcpm`: a VoxCPM2 voice in use (pair it with `?voxcpm=1`, or the
+   voice is not in the catalogue). `?favorites=voxcpm` stars the other one. */
+if (PAID_VOICE === "voxcpm") SETTINGS.voice = "voxcpm:bao-lam";
+if (new URLSearchParams(window.location.search).get("favorites") === "voxcpm") {
+  SETTINGS.voice_favorites = JSON.stringify(["voxcpm:thu-ha"]);
 }
 if (PAID_VOICE === "elevenlabs") {
   SETTINGS.elevenlabs_api_key = "set";
@@ -915,6 +1009,16 @@ if (PAID_VOICE === "elevenlabs") {
 if (new URLSearchParams(window.location.search).get("vietnamese") === "missing") {
   MODEL.ready = false;
   MODEL.installed = {};
+  MODEL.whole = { fp32: false, int8: false };
+}
+
+/* `?bookvoice=1`: two books were last read by a VoxCPM2 voice, which is what
+   the remove dialog counts as "in use". */
+if (new URLSearchParams(window.location.search).get("bookvoice") === "1") {
+  for (const id of ["book-two", "book-three"]) {
+    const book = LIBRARY.find((row) => row.id === id);
+    if (book) book.voice_id = "voxcpm:thu-ha";
+  }
 }
 
 /** Books Apple Books holds notes for - the source of the "Chuyển ghi chú"
@@ -1028,11 +1132,12 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     case "text.parts":
       return { parts: mockParts(String(params.text ?? "")) };
     case "applebooks.shelf":
+      if (APPLE_DENIED && !appleGranted) throw new Error("engine refused applebooks.shelf: not_permitted");
       return { books: isEmpty("apple") ? [] : APPLE_SHELF };
     case "applebooks.import": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
-      if (!row) throw new Error("applebooks.import failed: book_gone");
-      if (row.status === "encrypted") throw new Error("applebooks.import failed: encrypted");
+      if (!row) throw new Error("engine refused applebooks.import: book_missing");
+      if (row.status === "encrypted") throw new Error("engine refused applebooks.import: encrypted");
       const id = `imported-${row.asset_id}`;
       row.status = "linked"; row.book_id = id; row.paired_title = row.title;
       LIBRARY.push({ id, title: row.title, source_format: "epub", segment_id: null, progress_ratio: null, progress_chapter: null, chapters: 9, size_bytes: 1_400_000, imported_at: new Date().toISOString(), from_apple_books: true, language: "vi", language_set: false, language_detected: "vi" });
@@ -1040,7 +1145,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     }
     case "applebooks.sync_notes": {
       const row = APPLE_SHELF.find((b) => b.asset_id === params.asset_id);
-      if (!row?.book_id) throw new Error("applebooks.sync_notes failed: not_in_library");
+      if (!row?.book_id) throw new Error("engine refused applebooks.sync_notes: not_in_library");
       return { book_id: row.book_id, matched: Math.max(0, row.highlights - 1), unmatched: row.highlights ? 1 : 0, skipped: 2 };
     }
     case "library.list":
@@ -1120,7 +1225,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
         data: FIGURE_DATA[String(params.figure_id)] ?? FIGURE_DATA["fig-wide"],
       };
     case "model.status":
-      return { ...MODEL, installed: { ...MODEL.installed }, english: { ...MODEL.english }, translator: { ...MODEL.translator } };
+      return { ...MODEL, installed: { ...MODEL.installed }, whole: { ...MODEL.whole }, english: { ...MODEL.english }, translator: { ...MODEL.translator }, voxcpm: { ...MODEL.voxcpm } };
     case "model.set_precision": {
       MODEL.precision = String(params.precision ?? "");
       return {};
@@ -1133,13 +1238,34 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
         MODEL.translator = { ...MODEL.translator, ready: false, installed: 0, path: null };
         return { removed: was };
       }
+      if (params.engine === "voxcpm") {
+        const was = MODEL.voxcpm.installed > 0;
+        // With a pin the runtime goes too and comes back with Download; without
+        // one it stays (a hand-installed runtime cannot be fetched back).
+        const pinned = MODEL.voxcpm.runtime_download;
+        MODEL.voxcpm = {
+          ...MODEL.voxcpm, ready: false, weights_ready: false, installed: 0,
+          ...(pinned ? { runtime: false, runtime_current: false } : {}),
+          download_bytes: VOXCPM_WEIGHTS_BYTES + (pinned ? VOXCPM_RUNTIME_BYTES : 0),
+        };
+        if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
+        return { removed: was };
+      }
       if (params.engine === "english") {
         const was = MODEL.english.ready;
         MODEL.english = { ...MODEL.english, ready: false, installed: 0 };
         if (was) setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
         return { removed: was };
       }
-      delete MODEL.installed[String(params.precision ?? "")];
+      const build = String(params.precision ?? "");
+      delete MODEL.installed[build];
+      MODEL.whole[build] = false;
+      // The build the engine is configured for was whole and is gone: nothing
+      // reads Vietnamese until another one is chosen, and the voices go.
+      if (MODEL.precision === build) {
+        MODEL.ready = false;
+        setTimeout(() => emit("engine:voices", { providers: ["local"] }), 0);
+      }
       return {};
     }
     case "library.remove": {
@@ -1324,7 +1450,7 @@ function engineRequest(method: string, params: Record<string, unknown> = {}): un
     }
     case "voices":
       return {
-        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...paidCatalogue()],
+        voices: [...(MODEL.ready ? VOICES : []), ...(MODEL.english.ready ? ENGLISH_VOICES : []), ...(MODEL.voxcpm.ready ? VOXCPM_VOICES : []), ...paidCatalogue()],
         // No `models` list: the engine stopped sending one when it turned out
         // no screen read it. A mock that offers more than the engine does
         // teaches the harness a shape that does not exist.
@@ -1405,11 +1531,21 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
   if (command === "plugin:macos-permissions|request_accessibility_permission") {
     return Promise.resolve(null);
   }
+  if (command === "plugin:macos-permissions|request_full_disk_access_permission") {
+    return Promise.resolve(null);
+  }
+  if (command === "reveal_app_in_finder") return Promise.resolve(null);
+  // A dev build has no bundle to drag: the real shell answers false, so the Finder reveal stays the fallback.
+  if (command === "show_access_helper") return Promise.resolve(false);
+  if (command === "hide_access_helper") return Promise.resolve(null);
+  if (command === "reading_busy") return Promise.resolve(READING_BUSY);
+  if (command === "export_busy") return Promise.resolve(false);
   if (command === "plugin:opener|open_url") return Promise.resolve(null);
   if (command === "engine_voices") {
     return Promise.resolve([
       ...(MODEL.ready ? VOICES : []),
       ...(MODEL.english.ready ? ENGLISH_VOICES : []),
+      ...(MODEL.voxcpm.ready ? VOXCPM_VOICES : []),
       ...paidCatalogue(),
     ]);
   }
@@ -1483,7 +1619,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return new Promise((resolve) => window.setTimeout(() => resolve(null), 400));
   }
   if (command === "plugin:resources|close") return Promise.resolve(null);
-  if (command === "plugin:process|restart") return Promise.resolve(null);
+  if (command === "plugin:process|restart") { appleGranted = true; return Promise.resolve(null); }
   if (command === "exit_now") return Promise.resolve(null);
   if (command === "restart_engine") return Promise.resolve(null);
   /* The system open panel, answered with a canned path: the harness has
@@ -1559,13 +1695,22 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     stopMockReading();
     const english = (args as { model?: string } | undefined)?.model === "english";
     const translator = (args as { model?: string } | undefined)?.model === "translator";
+    const voxcpm = (args as { model?: string } | undefined)?.model === "voxcpm";
     // `?download=hold` stops at 38 % and never finishes, so a cell can look
     // at a download in flight - the real one takes minutes, this one 4 s.
     const steps = DOWNLOAD_HOLD ? [0.12, 0.38] : [0.12, 0.38, 0.61, 0.87, 1];
     // The engine's own sentences (kokoro.py / vieneu.py `prepare_model`),
     // word for word: the shell translates them through RUNTIME_EN, and a
     // mock that made up its own ("… 38%") could never show whether it does.
-    const said = translator
+    // The runtime phase first when the build pins one this Mac lacks
+    // (`?voxcpm=pin`, `?voxcpm=runtime`), then the weights; four lines and "ready".
+    const runtimeLines = MODEL.voxcpm.runtime_download && !MODEL.voxcpm.runtime_current
+      ? (MODEL.voxcpm.weights_ready ? 4 : 2) : 0;
+    const said = voxcpm
+      ? [...Array(runtimeLines).fill("Đang chuẩn bị giọng đọc…"),
+         ...Array(4 - runtimeLines).fill("Đang tải giọng VoxCPM2…"),
+         "Giọng VoxCPM2 đã sẵn sàng."]
+      : translator
       ? ["Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…", "Đang tải bộ dịch (khoảng 1,1 GB)…",
          "Đang tải bộ dịch (khoảng 1,1 GB)…", "Bộ dịch đã sẵn sàng."]
       : english
@@ -1581,13 +1726,23 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     });
     if (!DOWNLOAD_HOLD) downloadTimers.push(setTimeout(() => {
       downloadTimers = [];
-      if (translator) {
+      if (voxcpm) {
+        // A pinned runtime is on disk too, and the status counts it (`installed`).
+        const withRuntime = MODEL.voxcpm.runtime_download ? VOXCPM_RUNTIME_BYTES : 0;
+        MODEL.voxcpm = {
+          ...MODEL.voxcpm, ready: true, weights_ready: true, installed: VOXCPM_ON_DISK_BYTES + withRuntime,
+          runtime: true, runtime_current: true, download_bytes: 0,
+        };
+      } else if (translator) {
         MODEL.translator = { ...MODEL.translator, ready: true, installed: 1_133_080_448, path: "/mock/Models/hy-mt2-1.8b-gguf/Hy-MT2-1.8B-Q4_K_M.gguf" };
       } else if (english) {
         MODEL.english = { ...MODEL.english, ready: true, installed: 335_000_000 };
       } else {
         MODEL.ready = true;
-        if (MODEL.precision) MODEL.installed[MODEL.precision] = 626_000_000;
+        if (MODEL.precision) {
+          MODEL.installed[MODEL.precision] = 626_000_000;
+          MODEL.whole[MODEL.precision] = true;
+        }
       }
       emit("engine:orphan_reply", { ok: true, result: {} });
       // The engine announces the new voices the way it announces a paid
@@ -1715,6 +1870,9 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     return Promise.resolve(null);
   }
   if (command === "engine_request") {
+    // `?remove=slow`: a removal that takes three seconds, so the row's
+    // "removing" state can be looked at.
+    if (args.method === "model.remove_build" && REMOVE_SLOW) await new Promise((done) => setTimeout(done, 3000));
     const answered = engineRequest(
       args.method as string,
       (args.params as Record<string, unknown>) ?? {},

@@ -12,6 +12,25 @@ test("kích thước ra MB một chữ số lẻ, đúng dấu phẩy VI", () =>
   setLanguage("vi");
 });
 
+test("from 1 GB up the size reads in GB, as the model rows name it", () => {
+  setLanguage("vi");
+  assert.equal(formatSize(3_225_463_910), "3,2 GB");
+  assert.equal(formatSize(999_400_000), "999,4 MB");
+  setLanguage("en");
+  assert.equal(formatSize(3_225_463_910), "3.2 GB");
+  setLanguage("vi");
+});
+
+// RE-VOICE-017
+test("a size that rounds up to 1,000 MB reads 1 GB, never 1.000 MB", () => {
+  setLanguage("vi");
+  assert.equal(formatSize(999_960_000), "1 GB");
+  assert.equal(formatSize(999_949_000), "999,9 MB");
+  setLanguage("en");
+  assert.equal(formatSize(999_960_000), "1 GB");
+  setLanguage("vi");
+});
+
 test("thiếu dữ liệu trả null, không bao giờ ra chữ undefined", () => {
   assert.equal(formatSize(null), null);
   assert.equal(formatSize(0), null);

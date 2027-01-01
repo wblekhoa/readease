@@ -50,6 +50,7 @@ import base64
 from dataclasses import dataclass, replace
 import json
 import os
+import platform
 import secrets
 import sys
 import threading
@@ -139,6 +140,8 @@ from vieneu_reader.speech.kokoro import (
     DOWNLOAD_BYTES as ENGLISH_DOWNLOAD_BYTES,
     VOICE_IDS as ENGLISH_VOICE_IDS,
 )
+from vieneu_reader.speech.voxcpm.model import is_supported as voxcpm_supported
+from vieneu_reader.speech.voxcpm.voices import VOICE_IDS as VOXCPM_VOICE_IDS, VOICES as VOXCPM_VOICES
 from vieneu_reader.storage.errors import RepositoryCorruptionError
 from vieneu_reader.storage.repository import (
     DEFAULT_STYLE,
@@ -201,6 +204,33 @@ class EnglishEngine(ReadingEngine, Protocol):
     def warm(self) -> bool: ...
 
     def gender_of(self, voice_id: str) -> str | None: ...
+
+
+class VoxcpmEngine(EnglishEngine, Protocol):
+    """The VoxCPM2 voices: downloaded weights spoken by a separately built
+    runtime, which can be on this Mac without the weights or the other way."""
+
+    @property
+    def is_runtime_ready(self) -> bool: ...
+
+    @property
+    def is_weights_ready(self) -> bool: ...
+
+    @property
+    def has_runtime_pin(self) -> bool: ...
+
+    @property
+    def runtime_current(self) -> bool: ...
+
+    def download_bytes(self) -> int: ...
+
+    def release_if_idle(self, idle_seconds: float, now: float | None = None) -> bool: ...
+
+    def stream(
+        self, text: str, voice_id: str, settings: SynthesisSettings, *, language: str | None = None
+    ) -> Iterator[AudioChunk]: ...
+
+    def spoken_text(self, text: str, language: str | None = None) -> str: ...
 
 
 #: One model per provider at a time, chosen in settings. The alternative was
@@ -309,6 +339,10 @@ def note_reading_of(document: dict[str, Any]) -> str:
     return value if value in NOTE_READINGS else DEFAULT_NOTE_READING
 
 
+class _ReadingStopped(Exception):
+    """Stop arrived while a sentence was still being made."""
+
+
 class _PreparationCancelled(BaseException):
     """A model download the person asked to abandon.
 
@@ -354,8 +388,12 @@ class _Session:
         history: "HistoryStore | None" = None,
         translator: "TranslatorModel | None" = None,
         translations: "TranslationStore | None" = None,
+        voxcpm_engine: "VoxcpmEngine | None" = None,
     ):
         self._writer = writer
+        # The VoxCPM2 voices (Vietnamese, designed): a third local model,
+        # downloaded on request and listed only once it is on this Mac.
+        self._voxcpm_engine = voxcpm_engine
         # A book's translations, paragraph by paragraph (RE-PLAY-032).
         self._translations = translations
         # What a book would say, kept for the books just opened (RE-PLAY-034):
@@ -487,13 +525,20 @@ class _Session:
         ~1.7 GB resident). Never the saved voice's model - that one stays
         warm so the next reading starts at once - and never mid-reading,
         because each engine stamps every chunk it speaks. A released model
-        loads again on its next sentence, about a second. Returns what went."""
+        loads again on its next sentence, about a second. Returns what went.
+
+        The VoxCPM2 runtime is the exception to the saved-voice rule: it
+        holds about 7 GB, four times the other two together, so it goes when
+        idle even for the saved voice and restarts on the next sentence
+        (about 2 s)."""
 
         saved = self._local_engine_of(str(self._settings_document().get("voice") or ""))
         released: list[Any] = []
-        for engine in (self._engine, self._english_engine):
+        for engine in (self._engine, self._english_engine, self._voxcpm_engine):
             release = getattr(engine, "release_if_idle", None)
-            if engine is None or engine is saved or not callable(release):
+            if engine is None or not callable(release):
+                continue
+            if engine is saved and engine is not self._voxcpm_engine:
                 continue
             if release(IDLE_RELEASE_SECONDS, now):
                 with self._warm_lock:
@@ -522,6 +567,9 @@ class _Session:
         english = self._english_engine
         if english is not None and voice_id in ENGLISH_VOICE_IDS:
             return english if english.is_model_ready else None
+        voxcpm = self._voxcpm_engine
+        if voice_id in VOXCPM_VOICE_IDS:
+            return voxcpm if voxcpm is not None and voxcpm.is_model_ready else None
         return self._engine if _is_ready(self._engine) else None
 
     def _warm(self, engine: Any) -> None:
@@ -1238,7 +1286,7 @@ class _Session:
         said = session.sink.said[index]
         stretcher = TimeStretcher(said.rate) if said.rate != 1.0 else None
         parts: list[np.ndarray] = []
-        for chunk in engine.stream(said.spoken, session.voice_id, session.settings):
+        for chunk in self._stream(engine, said.spoken, session.voice_id, session.settings, session.language):
             samples = np.frombuffer(chunk.pcm, dtype=np.float32)
             if said.gain != 1.0:
                 samples = np.clip(samples * said.gain, -1.0, 1.0)
@@ -1387,6 +1435,9 @@ class _Session:
                 "label": voice.label,
                 "paid": False,
                 "languages": [DEFAULT_SPEECH_LANGUAGE],
+                # Which engine speaks it: the shell groups and names voices
+                # by engine, so a reader can tell VieNeu from Kokoro.
+                "engine": "vieneu",
             }
             for voice in (self._engine.voices() if _is_ready(self._engine) else ())
         ]
@@ -1400,9 +1451,25 @@ class _Session:
                     "label": voice.label,
                     "paid": False,
                     "languages": [ENGLISH],
+                    "engine": "kokoro",
                     **({"gender": gender} if (gender := english.gender_of(voice.id)) else {}),
                 }
                 for voice in english.voices()
+            )
+        voxcpm = self._voxcpm_engine
+        if voxcpm is not None and voxcpm.is_model_ready:
+            catalogue.extend(
+                {
+                    "id": voice.id,
+                    "label": voice.label,
+                    "paid": False,
+                    # What the voice itself declares: all fourteen were
+                    # designed and cloned in Vietnamese and say so.
+                    "languages": list(voxcpm.languages_of(voice.id)),
+                    "engine": "voxcpm",
+                    **({"gender": gender} if (gender := voxcpm.gender_of(voice.id)) else {}),
+                }
+                for voice in voxcpm.voices()
             )
         unreachable: list[dict[str, Any]] = []
         pending: list[str] = []
@@ -1435,6 +1502,7 @@ class _Session:
                     "label": voice.as_voice(provider).label,
                     "paid": True,
                     "provider": provider,
+                    "engine": provider,
                     "model": model,
                     # Which languages the provider vouches for. Empty is
                     # "did not say", never "cannot": OpenAI's list says
@@ -2013,6 +2081,7 @@ class _Session:
                     "size_bytes": size_bytes,
                     "imported_at": self._repository.imported_at(stored.id),
                     "listened_at": None,
+                    "voice_id": None,
                     "from_apple_books": stored.id in paired,
                     "damaged": True,
                 })
@@ -2080,6 +2149,9 @@ class _Session:
                 # sync land on this book rather than a guess at its title.
                 "from_apple_books": stored.book.id in paired,
                 "damaged": False,
+                # The voice that last read it, for the voice library's
+                # "in use" list. Opening a book never applies it.
+                "voice_id": progress.voice_id if progress else None,
                 # Which language this book gets read in, and whether that was
                 # a reader's decision or the detector's. Both, because "đã
                 # đặt" is what the shell needs to offer an undo - and because
@@ -2112,6 +2184,11 @@ class _Session:
                 self._fail(request_id, "no English model on this server")
                 return
             prepare = self._english_engine.prepare_model
+        elif params.get("engine") == "voxcpm":
+            if self._voxcpm_engine is None:
+                self._fail(request_id, "no VoxCPM2 voices on this server")
+                return
+            prepare = self._voxcpm_engine.prepare_model
         elif params.get("engine") == "translator":
             if self._translator is None:
                 self._fail(request_id, "no translator on this server")
@@ -2189,12 +2266,26 @@ class _Session:
             if removed:
                 self._send({"event": "voices", "providers": ["local"]})
             return
+        if params.get("engine") == "voxcpm":
+            if self._voxcpm_engine is None:
+                self._fail(request_id, "no VoxCPM2 voices on this server")
+                return
+            removed = bool(self._voxcpm_engine.remove())
+            self._reply(request_id, {"removed": removed})
+            if removed:
+                # Its runtime is stopped: a later download warms it again.
+                with self._warm_lock:
+                    self._warmed.discard(self._voxcpm_engine)
+                self._send({"event": "voices", "providers": ["local"]})
+            return
         remove = getattr(self._engine, "remove_build", None)
         if remove is None:
             self._fail(request_id, "engine cannot remove builds")
             return
         removed = remove(str(params.get("precision") or ""))
         self._reply(request_id, {"removed": bool(removed)})
+        if removed:
+            self._send({"event": "voices", "providers": ["local"]})
 
     # ---- Apple Books notes transfer ------------------------------------
     # The reader, planner, writer and backup machinery are the exact modules
@@ -2887,6 +2978,13 @@ class _Session:
         ready = _is_ready(engine)
         precision = value_of("precision", None)
         builds = value_of("installed_builds", dict)
+        # An engine that cannot say which builds are whole sends no `whole`:
+        # an empty one would read as "none is".
+        whole_builds = (
+            {str(key): bool(flag) for key, flag in value_of("builds_ready", dict).items()}
+            if hasattr(engine, "builds_ready")
+            else None
+        )
         status: dict[str, Any] = {
             "ready": bool(ready),
             "precision": precision,
@@ -2894,12 +2992,41 @@ class _Session:
             # So the shell can suggest the lighter build on an 8 GB Mac.
             "memory_bytes": _physical_memory(),
         }
+        if whole_builds is not None:
+            # Which builds are whole (files, codec, ready marker), judged as
+            # is_model_ready judges the build in use. Bytes alone cannot say.
+            status["whole"] = whole_builds
         english = self._english_engine
         if english is not None:
             status["english"] = {
                 "ready": bool(english.is_model_ready),
                 "installed": int(english.installed_size()),
                 "download_bytes": ENGLISH_DOWNLOAD_BYTES,
+            }
+        voxcpm = self._voxcpm_engine
+        if voxcpm is not None:
+            supported = voxcpm_supported(platform.machine(), _physical_memory())
+            status["voxcpm"] = {
+                "ready": bool(voxcpm.is_model_ready),
+                # Apple Silicon with 16 GB or more: a reading peaks near 7 GB.
+                "supported": supported,
+                # The runtime this build can run is on this Mac.
+                "runtime": bool(voxcpm.is_runtime_ready),
+                # This build pins a runtime to download (none is published
+                # yet) and this Mac can run it.
+                "runtime_download": bool(voxcpm.has_runtime_pin and supported),
+                # The installed runtime is the pinned one; with no pin, an
+                # executable one put there by hand.
+                "runtime_current": bool(voxcpm.runtime_current),
+                # The weights whole on disk, with or without the runtime and
+                # whether or not this Mac could run them.
+                "weights_ready": bool(voxcpm.is_weights_ready),
+                "installed": int(voxcpm.installed_size()),
+                # What a download would fetch now: the weights not yet whole
+                # plus the runtime archive when it is missing or stale.
+                "download_bytes": int(voxcpm.download_bytes()),
+                # How many voices the library brings, for the page.
+                "voices": len(VOXCPM_VOICES),
             }
         translator = self._translator
         if translator is not None:
@@ -3303,6 +3430,11 @@ class _Session:
                 if not english.is_model_ready:
                     return None, None, "model_missing"
                 return english, None, None
+            if voice_id in VOXCPM_VOICE_IDS:
+                voxcpm = self._voxcpm_engine
+                if voxcpm is None or not voxcpm.is_model_ready:
+                    return None, None, "model_missing"
+                return voxcpm, None, None
             if not _is_ready(self._engine):
                 return None, None, "model_missing"
             return self._engine, None, None
@@ -3314,7 +3446,12 @@ class _Session:
         return ExternalSpeechEngine(provider), price, None
 
     def _sentence_cache_key(
-        self, engine: Any, sentence: str, voice_id: str, settings: SynthesisSettings
+        self,
+        engine: Any,
+        sentence: str,
+        voice_id: str,
+        settings: SynthesisSettings,
+        language: str | None = None,
     ) -> str | None:
         """Where this sentence's audio lives, or None if it must not be kept.
 
@@ -3340,6 +3477,11 @@ class _Session:
             # A fake or a stub engine has no identity to key on; caching audio
             # under an empty name would let two of them collide.
             return None
+        if engine is self._voxcpm_engine:
+            # VoxCPM2 is sent numbers spelled in the sentence's language, and
+            # a short sentence takes the reading's: "Chapter 4." is "bốn" in
+            # one book and "four" in another (RE-VOICE-018).
+            sentence = engine.spoken_text(sentence, language)
         return audio_cache_key(
             sentence,
             voice_id,
@@ -3351,6 +3493,22 @@ class _Session:
             reading_revision="headless-sentence-1",
         )
 
+    def _stream(
+        self,
+        engine: Any,
+        sentence: str,
+        voice_id: str,
+        settings: SynthesisSettings,
+        language: str | None,
+    ) -> Iterator[AudioChunk]:
+        """The engine's audio for one sentence. Only VoxCPM2 takes the
+        reading's language (it spells numbers by it, RE-VOICE-018); every
+        other engine is called exactly as before."""
+
+        if engine is self._voxcpm_engine:
+            return engine.stream(sentence, voice_id, settings, language=language)
+        return engine.stream(sentence, voice_id, settings)
+
     def _sentence_audio(
         self,
         engine: Any,
@@ -3358,6 +3516,7 @@ class _Session:
         voice_id: str,
         settings: SynthesisSettings,
         fresh: list[AudioChunk],
+        language: str | None = None,
     ) -> Iterator[AudioChunk]:
         """This sentence as audio, from the cache when it is there.
 
@@ -3366,16 +3525,49 @@ class _Session:
         again for every speed.
         """
 
-        key = self._sentence_cache_key(engine, sentence, voice_id, settings)
+        key = self._sentence_cache_key(engine, sentence, voice_id, settings, language)
         if key is not None:
             assert self._audio_cache is not None
             cached = self._audio_cache.get(key)
             if cached is not None:
                 yield cached
                 return
-        for chunk in engine.stream(sentence, voice_id, settings):
+        stream = self._stream(engine, sentence, voice_id, settings, language)
+        if engine is self._voxcpm_engine:
+            stream = self._while_answering(engine, stream)
+        for chunk in stream:
             fresh.append(chunk)
             yield chunk
+
+    def _while_answering(self, engine: Any, stream: Iterator[AudioChunk]) -> Iterator[AudioChunk]:
+        """A VoxCPM2 sentence, made off this thread while this one goes on
+        answering. The engine gives nothing until the whole sentence is made,
+        and the first one waits for the runtime to open (up to 46 s measured,
+        past the shell's 30 s): made here, Stop and the library would wait too.
+
+        A stop leaves the worker to finish alone. The engine drops what it
+        makes, and a runtime still opening stays open for the next sentence."""
+
+        made: list[AudioChunk] = []
+        failed: list[BaseException] = []
+        done = threading.Event()
+
+        def make() -> None:
+            try:
+                made.extend(stream)
+            except BaseException as error:  # noqa: BLE001 - raised again below
+                failed.append(error)
+            finally:
+                done.set()
+
+        threading.Thread(target=make, name="voxcpm-sentence", daemon=True).start()
+        while not done.wait(0.05):
+            if self._stop_requested():
+                engine.cancel()
+                raise _ReadingStopped
+        if failed:
+            raise failed[0]
+        yield from made
 
     def _remember_sentence(
         self,
@@ -3384,12 +3576,13 @@ class _Session:
         voice_id: str,
         settings: SynthesisSettings,
         fresh: list[AudioChunk],
+        language: str | None = None,
     ) -> None:
         """Keep a sentence that was spoken all the way through."""
 
         if not fresh or self._audio_cache is None:
             return
-        key = self._sentence_cache_key(engine, sentence, voice_id, settings)
+        key = self._sentence_cache_key(engine, sentence, voice_id, settings, language)
         if key is None:
             return
         try:
@@ -3659,20 +3852,23 @@ class _Session:
                         if self._spend.would_exceed(cost):
                             self._fail(request_id, "voice_unavailable: budget")
                             return
-                    for chunk in self._sentence_audio(
-                        engine, sentence, voice_id, settings, fresh
-                    ):
-                        if self._stop_requested():
-                            stopped = True
-                            break
-                        samples = louder(np.frombuffer(chunk.pcm, dtype=np.float32))
-                        if stretcher is None:
-                            emit(samples.astype(np.float32).tobytes(), from_voice=True)
-                        else:
-                            ready = stretcher.feed(samples)
-                            if ready.size:
-                                emit(ready.astype(np.float32).tobytes(),
-                                     from_voice=True)
+                    try:
+                        for chunk in self._sentence_audio(
+                            engine, sentence, voice_id, settings, fresh, language
+                        ):
+                            if self._stop_requested():
+                                stopped = True
+                                break
+                            samples = louder(np.frombuffer(chunk.pcm, dtype=np.float32))
+                            if stretcher is None:
+                                emit(samples.astype(np.float32).tobytes(), from_voice=True)
+                            else:
+                                ready = stretcher.feed(samples)
+                                if ready.size:
+                                    emit(ready.astype(np.float32).tobytes(),
+                                         from_voice=True)
+                    except _ReadingStopped:
+                        stopped = True
                     if stopped:
                         break
                     if sink is not None:
@@ -3681,7 +3877,7 @@ class _Session:
                             if tail.size:
                                 emit(tail.astype(np.float32).tobytes(), from_voice=True)
                         sink.close_sentence()
-                    self._remember_sentence(engine, sentence, voice_id, settings, fresh)
+                    self._remember_sentence(engine, sentence, voice_id, settings, fresh, language)
                     if price is not None and fresh:
                         # Only what was actually synthesised is counted: a
                         # sentence answered from the cache cost nothing, and
@@ -3812,6 +4008,7 @@ def serve(
     history: "HistoryStore | None" = None,
     translator: "TranslatorModel | None" = None,
     translations: "TranslationStore | None" = None,
+    voxcpm_engine: "VoxcpmEngine | None" = None,
 ) -> None:
     """Answer requests until the reader closes.
 
@@ -3823,7 +4020,7 @@ def serve(
         repository=repository, service=service, settings_path=settings_path,
         notes_deps=notes_deps, audio_cache=audio_cache,
         english_engine=english_engine, history=history, translator=translator,
-        translations=translations,
+        translations=translations, voxcpm_engine=voxcpm_engine,
     )
     if background:
         session.start_background_work()
@@ -3855,15 +4052,21 @@ def _self_test() -> int:
         chimes.update({f"part-{name}": len(load_part_chime(name)) for name in CHIME_NAMES})
         # And the section sounds, cut from the chimes at read time.
         chimes.update({f"section-{name}": len(load_section_chime(name)) for name in CHIME_NAMES})
+        # The VoxCPM2 voices are their clips: a bundle that lost one would
+        # list a voice that cannot speak.
+        from vieneu_reader.speech.voxcpm.voices import VOICES as VOXCPM_VOICES
+        voxcpm_clips = {voice.slug: voice.clip.stat().st_size for voice in VOXCPM_VOICES}
     except Exception as error:  # noqa: BLE001 - the whole point is to report
         print(json.dumps({"ok": False, "error": f"{type(error).__name__}: {error}"}))
         return 1
     ok = (
         bool(tagged) and all(tag_ for _, tag_, _ in tagged) and bool(phonemes)
         and all(length > 0 for length in chimes.values())
+        and len(voxcpm_clips) == 14 and all(size > 0 for size in voxcpm_clips.values())
     )
     print(json.dumps({
         "ok": ok, "tags": [tag_ for _, tag_, _ in tagged], "fallback": phonemes, "chimes": chimes,
+        "voxcpm_voices": len(voxcpm_clips),
     }))
     return 0 if ok else 1
 
@@ -3889,6 +4092,8 @@ def main() -> int:
     quality = VoiceQualityPreferenceStore(paths.root / "settings.json")
     engine = VieNeuSpeechEngine(paths.models, precision=quality.load())
     english_engine = KokoroSpeechEngine(paths.models)
+    from vieneu_reader.speech.voxcpm.engine import VoxcpmSpeechEngine
+    voxcpm_engine = VoxcpmSpeechEngine(paths.models)
     repository = LibraryRepository(paths.database)
     service = LibraryService(paths, repository)
     # The Qt shell had this and the new one did not, so every re-read paid the
@@ -3915,6 +4120,7 @@ def main() -> int:
         history=history,
         translator=translator,
         translations=translations,
+        voxcpm_engine=voxcpm_engine,
     )
     return 0
 

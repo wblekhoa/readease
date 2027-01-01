@@ -12,6 +12,7 @@ import { text } from "../i18n";
 import { Button, Notice } from "./controls";
 import { ChevronDownIcon } from "./icons";
 import type { Models } from "./useModels";
+import { libraryLocked } from "./voiceLibrary";
 import { GroupedRow, GroupedSection } from "./patterns";
 import { resolvedProvider, translatorReady, type TranslationSettings, type TranslatorFound as Found } from "./translation";
 
@@ -41,13 +42,15 @@ function askLocal(provider: Provider): Promise<Found> {
     models.length ? { state: "ready", models } : { state: "missing", reason: "hub.translate_local_empty" });
 }
 
-export function TranslationSources({ settings, summary, onOpenSettings, disabled, models, reading }: {
+export function TranslationSources({ settings, summary, onOpenSettings, disabled, models, reading, onRemove }: {
   settings: TranslationSettings;
   summary: string;
   onOpenSettings: () => void;
   disabled: boolean;
   models: Models;
   reading: boolean;
+  /** Asks to remove the translator: the app opens the same confirm as a voice library. */
+  onRemove: (opener: HTMLElement) => void;
 }) {
   const [found, setFound] = useState<Record<Provider, Found>>({
     apple: { state: "checking" }, ollama: { state: "checking" }, lmstudio: { state: "checking" },
@@ -68,10 +71,11 @@ export function TranslationSources({ settings, summary, onOpenSettings, disabled
     : found[chosen];
   const ready = translatorReady({ ...settings, provider: chosen }, chosenFound);
   const checking = chosenFound.state === "checking";
-  const busy = models.job !== null || reading;
+  // A download, a reading or a removal (this row's own included) locks both buttons.
+  const busy = libraryLocked({ busy: reading, job: models.job, removing: models.removing?.id ?? null });
   return (
     <>
-    <GroupedSection title={text("hub.section_translation")}>
+    <GroupedSection anchor="translation" title={text("hub.section_translation")}>
       <GroupedRow
         title={
           <span className="inline-flex items-center gap-2">
@@ -92,8 +96,8 @@ export function TranslationSources({ settings, summary, onOpenSettings, disabled
             : text("hub.translator_hint")}
           trailing={<>
             {chosen === "readease" && own.ready && <span className="text-xs text-ink-mute">{text("model.in_use")}</span>}
-            {!own.ready && <Button variant="primary" size="sm" disabled={busy} onClick={() => void models.downloadTranslator()}>{text("model.download")}</Button>}
-            {(own.ready || own.installed > 0) && <Button size="sm" disabled={busy} aria-label={`${text("model.english_remove")} ${text("hub.translator_build")}`} onClick={() => void models.removeTranslator()}>{text("model.english_remove")}</Button>}
+            {!own.ready && <Button size="sm" disabled={busy} onClick={() => void models.downloadTranslator()}>{text("model.download")}</Button>}
+            {(own.ready || own.installed > 0) && <Button size="sm" disabled={busy} aria-label={`${text("model.remove")} ${text("hub.translator_name")}`} onClick={(event) => onRemove(event.currentTarget)}>{text("model.remove")}</Button>}
           </>}
         />
       )}

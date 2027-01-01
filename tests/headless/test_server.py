@@ -179,6 +179,8 @@ class ProtocolTests(unittest.TestCase):
                 "label": "Adam - Nam Bộ",
                 "paid": False,
                 "languages": ["vi"],
+                # Which engine speaks it, so the shell can group by engine.
+                "engine": "vieneu",
             }],
         )
 
@@ -1354,6 +1356,30 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsInstance(result["memory_bytes"], int)
         self.assertGreater(result["memory_bytes"], 1024 ** 3)
 
+    def test_model_status_leaves_out_whole_when_the_engine_cannot_say(self) -> None:
+        engine = FakeEngine()
+        engine.installed_builds = lambda: {"fp32": 625_000_000}
+        self.assertFalse(hasattr(engine, "builds_ready"))
+
+        result = run_server([{"id": 32, "method": "model.status"}], engine)[0]["result"]
+
+        self.assertNotIn("whole", result)
+        self.assertEqual(result["installed"], {"fp32": 625_000_000})
+
+    def test_model_status_reports_which_builds_are_whole(self) -> None:
+        engine = FakeEngine()
+        engine.precision = "int8"
+        engine.is_model_ready = lambda: False
+        engine.installed_builds = lambda: {"int8": 166_000_000, "fp32": 625_000_000}
+        engine.builds_ready = lambda: {"int8": False, "fp32": True}
+
+        result = run_server([{"id": 31, "method": "model.status"}], engine)[0]["result"]
+
+        self.assertEqual(result["whole"], {"int8": False, "fp32": True})
+        # Additive: what was there stays.
+        self.assertEqual(result["installed"], {"int8": 166_000_000, "fp32": 625_000_000})
+        self.assertFalse(result["ready"])
+
     def test_a_crashing_handler_answers_and_the_server_survives(self) -> None:
         """model.status once killed the whole server on a fresh data root:
         one handler exception must become one error reply, never a dead pipe."""
@@ -2426,6 +2452,34 @@ class ProtocolTests(unittest.TestCase):
             self.assertTrue(replies[0]["ok"])
             self.assertEqual(replies[0]["result"], {"media_type": None, "data": None})
 
+    def test_the_shelf_says_which_voice_last_read_each_book(self) -> None:
+        """RE-VOICE-019: the voice library names the books a voice has read;
+        a book nobody started has none."""
+        from vieneu_reader.storage.repository import LibraryRepository, Progress
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            repository = LibraryRepository(root / "reader.sqlite3")
+            self.addCleanup(repository.close)
+            book = build_book([("Một", [("Một.", "paragraph")])])
+            source = root / "book.epub"
+            source.write_bytes(b"fixture")
+            repository.add_book(book, source)
+
+            fresh = run_server([{"id": 1, "method": "library.list"}], FakeEngine(),
+                               repository=repository)
+            repository.save_progress(Progress(
+                book_id=BOOK_ID, segment_id=book.chapters[0].segments[0].id,
+                playback_rate=1.0, voice_id="voxcpm:thu-ha",
+            ))
+            read = run_server([{"id": 1, "method": "library.list"}], FakeEngine(),
+                              repository=repository)
+
+        self.assertIsNone(fresh[0]["result"]["books"][0]["voice_id"])
+        self.assertEqual(read[0]["result"]["books"][0]["voice_id"], "voxcpm:thu-ha")
+
     def test_a_damaged_book_keeps_its_place_on_the_shelf_marked(self) -> None:
         """One row the engine cannot decode is listed as damaged, beside the
         healthy book; its cover is the ordinary "none"; removing it works.
@@ -2477,6 +2531,7 @@ class ProtocolTests(unittest.TestCase):
             self.assertGreater(broken["size_bytes"], 0)
             self.assertRegex(broken["imported_at"], r"^\d{4}-\d{2}-\d{2}")
             self.assertIsNone(broken["listened_at"])
+            self.assertIsNone(broken["voice_id"])
             self.assertTrue(replies[1]["ok"], replies[1])
             self.assertEqual(replies[1]["result"], {"media_type": None, "data": None})
             self.assertTrue(replies[2]["ok"], replies[2])

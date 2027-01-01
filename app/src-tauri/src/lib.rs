@@ -4,6 +4,7 @@ mod identity;
 mod window_frame;
 mod reading_tray;
 mod reading_panel;
+mod access_helper;
 mod translation;
 mod local_translator;
 
@@ -29,6 +30,48 @@ struct Voice {
     /// unknown; the shell must not infer it from a voice name.
     #[serde(skip_serializing_if = "Option::is_none")]
     gender: Option<String>,
+    /// The engine that speaks it ("vieneu", "kokoro", "voxcpm", or a paid
+    /// provider). Missing, the shell files the voice under VieNeu, so every
+    /// other local engine's voices would vanish into that group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
+}
+
+/// One voice as the engine lists it, field for field.
+fn voice_from(voice: &serde_json::Value) -> Voice {
+    Voice {
+        id: voice["id"].as_str().unwrap_or_default().to_string(),
+        label: voice["label"].as_str().unwrap_or_default().to_string(),
+        languages: voice["languages"]
+            .as_array()
+            .map(|tags| {
+                tags.iter()
+                    .filter_map(|tag| tag.as_str())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        gender: voice["gender"].as_str().map(str::to_string),
+        engine: voice["engine"].as_str().map(str::to_string),
+    }
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::voice_from;
+    #[test]
+    fn the_engine_and_gender_reach_the_page_and_a_missing_one_stays_missing() {
+        let listed = serde_json::json!({
+            "id": "voxcpm:bao-lam", "label": "Bảo Lâm", "languages": ["vi", "en"],
+            "gender": "male", "engine": "voxcpm", "paid": false,
+        });
+        let page = serde_json::to_value(voice_from(&listed)).unwrap();
+        assert_eq!(page["engine"], "voxcpm");
+        assert_eq!(page["gender"], "male");
+        assert_eq!(page["languages"], serde_json::json!(["vi", "en"]));
+        let bare = serde_json::to_value(voice_from(&serde_json::json!({"id": "adam", "label": "Adam"}))).unwrap();
+        assert!(bare.get("engine").is_none() && bare.get("gender").is_none());
+    }
 }
 
 type Engine = Arc<EngineClient>;
@@ -113,6 +156,72 @@ fn exit_now(app: tauri::AppHandle) {
         return;
     }
     app.exit(0);
+}
+
+/// The `.app` folder an executable runs from (`.../ReadEase.app/Contents/MacOS/x`),
+/// or None when it is not inside a bundle (a dev build, a test binary, a
+/// folder that merely ends in `.app`).
+fn app_bundle_of(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    exe.ancestors()
+        .find(|dir| dir.extension().is_some_and(|ext| ext == "app") && exe.starts_with(dir.join("Contents/MacOS")))
+        .map(std::path::Path::to_path_buf)
+}
+
+/// Shows ReadEase.app in Finder so it can be dragged into the Full Disk
+/// Access list. Nothing happens outside an app bundle (`tauri dev`).
+#[tauri::command]
+fn reveal_app_in_finder() {
+    let bundle = std::env::current_exe().ok().and_then(|exe| app_bundle_of(&exe));
+    if let Some(bundle) = bundle {
+        // `open` returns at once; a thread waits on it so no zombie is left.
+        if let Ok(mut child) = std::process::Command::new("/usr/bin/open").arg("-R").arg(bundle).spawn() {
+            std::thread::spawn(move || { let _ = child.wait(); });
+        }
+    }
+}
+
+/// True while a reading is running or warming up: the Apple Books panel asks
+/// before a relaunch would cut it off. (An export is guarded by the shell's
+/// own exit check.)
+#[tauri::command]
+fn reading_busy(app: tauri::AppHandle) -> bool {
+    reading_tray::is_active(&app)
+}
+
+/// True while an export runs. A relaunch then would be held open by the exit
+/// check but the restart request stays set in Tauri, so the next quit would
+/// relaunch; the Apple Books panel waits instead.
+#[tauri::command]
+fn export_busy(app: tauri::AppHandle) -> bool {
+    engine_of(&app).is_some_and(|engine| engine.is_exporting())
+}
+
+#[cfg(test)]
+mod bundle_tests {
+    use super::app_bundle_of;
+    use std::path::Path;
+
+    #[test]
+    fn the_bundle_is_found_from_the_executable_inside_it() {
+        let exe = Path::new("/Applications/ReadEase.app/Contents/MacOS/readease");
+        assert_eq!(app_bundle_of(exe).as_deref(), Some(Path::new("/Applications/ReadEase.app")));
+    }
+
+    #[test]
+    fn a_binary_outside_any_bundle_has_none() {
+        assert_eq!(app_bundle_of(Path::new("/work/target/debug/readease")), None);
+        assert_eq!(app_bundle_of(Path::new("/work/target/debug/deps/lib-1a2b")), None);
+    }
+
+    #[test]
+    fn an_app_folder_only_counts_when_the_executable_is_in_its_macos_folder() {
+        assert_eq!(app_bundle_of(Path::new("/work/Dev.app/readease")), None);
+        assert_eq!(app_bundle_of(Path::new("/work/Dev.app/Contents/Resources/readease")), None);
+        assert_eq!(
+            app_bundle_of(Path::new("/work/Outer.app/Contents/MacOS/Helper.app/Contents/MacOS/helper")).as_deref(),
+            Some(Path::new("/work/Outer.app/Contents/MacOS/Helper.app")),
+        );
+    }
 }
 
 /// Called on the way out: true when the quit was intercepted for an
@@ -202,20 +311,7 @@ fn engine_voices(engine: tauri::State<EngineSlot>) -> Result<Vec<Voice>, String>
         .as_array()
         .ok_or("voices missing")?
         .iter()
-        .map(|voice| Voice {
-            id: voice["id"].as_str().unwrap_or_default().to_string(),
-            label: voice["label"].as_str().unwrap_or_default().to_string(),
-            languages: voice["languages"]
-                .as_array()
-                .map(|tags| {
-                    tags.iter()
-                        .filter_map(|tag| tag.as_str())
-                        .map(str::to_string)
-                        .collect()
-                })
-                .unwrap_or_default(),
-            gender: voice["gender"].as_str().map(str::to_string),
-        })
+        .map(voice_from)
         .collect();
     Ok(voices)
 }
@@ -862,6 +958,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             engine_voices,
+            reveal_app_in_finder,
+            reading_busy,
+            export_busy,
+            access_helper::show_access_helper,
+            access_helper::hide_access_helper,
             copy_text,
             translation::translation_status,
             translation::translation_models,
@@ -898,7 +999,7 @@ pub fn run() {
         .run(|app, event| {
             // The translator's server is a child of this app, not of the
             // system: it goes when the app goes (RE-PLAY-031).
-            if let tauri::RunEvent::Exit = event { local_translator::stop(); }
+            if let tauri::RunEvent::Exit = event { local_translator::stop(); access_helper::hide_access_helper(); }
             // The system's "open these documents" (HIG 3.18): queue the
             // paths and nudge the page; it takes them when it can.
             // ⌘Q with an update waiting: the page installs, then `exit_now`.

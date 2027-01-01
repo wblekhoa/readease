@@ -124,6 +124,8 @@ class EnglishVoicesOnTheWireTests(unittest.TestCase):
         self.assertEqual(heart["gender"], "female")
         self.assertFalse(heart["paid"])
         self.assertEqual(heart["label"], "Heart — Nữ · Mỹ")
+        self.assertEqual(heart["engine"], "kokoro")
+        self.assertEqual(listed[0]["engine"], "vieneu")
         # The Vietnamese voice keeps saying what it is.
         self.assertEqual(listed[0]["languages"], ["vi"])
 

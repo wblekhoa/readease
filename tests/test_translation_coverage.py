@@ -136,6 +136,48 @@ UNTRANSLATED_BY_DESIGN: frozenset[tuple[str, str]] = frozenset(
         # the Vietnamese ones (`voiceDescriptionShown`); "Mỹ" is in that
         # table, and `voiceShortlist.test.ts` pins it.
         ("speech/kokoro.py", "Mỹ"),
+        # The VoxCPM2 voices: each name is a person's name and stays as it
+        # is; each character is said in the interface language through the
+        # same word table (`voiceDescriptionShown`, voices.trait_*); the
+        # reference text is what the voice's clip says, sent to the model
+        # and never shown.
+        *(("speech/voxcpm/voices.py", word) for word in (
+            "Bảo Lâm",
+            "Ông Khang",
+            "Hoàng Nam",
+            "Khải Minh",
+            "Tấn Lộc",
+            "Minh Khôi",
+            "Thu Hà",
+            "Bà Lan",
+            "Thanh Vân",
+            "Ngọc Trâm",
+            "Hoài Thương",
+            "Diễm My",
+            "Hạ Vy",
+            "Trầm ấm, chậm rãi",
+            "Ông cụ kể chuyện",
+            "Phát thanh viên",
+            "Trầm, bí ẩn",
+            "Trẻ, trầm tĩnh",
+            "Giọng miền Nam",
+            "Trẻ, hài hước",
+            "Ấm áp, dịu dàng",
+            "Bà kể chuyện",
+            "Trẻ, dịu dàng",
+            "Trẻ, vui tươi",
+            "Xin chào, tôi sẽ đọc sách cho bạn nghe hôm nay, chậm rãi và rõ ràng từng chữ.",
+        )),
+        # RE-VOICE-018: what the VoxCPM2 voice is sent in place of a number -
+        # spoken words, the cue words a Vietnamese date is read by, and the
+        # span matcher (its unit class holds "đ"). Never shown.
+        ("speech/voxcpm/numbers.py",
+         r"(?P<sign>\$\s?)?"
+         r"(?P<number>[0-9]+(?:[.,:/][0-9]+)*(?:h(?:[0-9]{2})?(?![^\W\d_]))?)"
+         r"(?P<tail>%|[a-zđ]{1,3}[23²³]?(?![^\W\d_]))?"),
+        *(("speech/voxcpm/numbers.py", word) for word in (
+            "hôm", "ngày", "tháng", "đến", " đô la", " phần trăm",
+        )),
         # The division words a Roman numeral can stand behind. Matcher data
         # for Vietnamese book text, like the two rules above - an English
         # build reading a Vietnamese book still has to know that "Phần II"

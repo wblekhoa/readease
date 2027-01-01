@@ -4,13 +4,212 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2026-11-09
+updated: 2027-01-02
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2027-01-02 · VoxCPM2 runtime 2 is published and pinned
+- **Context**: the download of 2026-11-14 had an empty pin, so nobody could fetch the runtime.
+- **Decision (owner, "Đăng gói lên GitHub")**: runtime 2 is public as the prerelease `voxcpm-runtime-2`, signed with the
+  Developer ID and notarized; the app pins its address, SHA-256 and sizes. It leaves out soundfile and sounddevice, so it
+  carries no LGPL library, and is built with the macOS 15 MLX wheels from a hash-locked requirements file.
+- **AI default, not owner-confirmed**: the wording of the first-open message ("Lần đầu có thể mất đến một phút").
+- **Evidence**: a download into an empty data folder listed 14 voices and all 14 spoke; cancel and Remove left nothing
+  behind; the archive fetched back from GitHub matched the pin. Not tested on a 16 GB Mac or on macOS 15. REQ RE-VOICE-023.
+- **Reversal**: empty the pin; a new entry here. Never replace the file under a published tag: publish the next version.
+
+## 2027-01-01 · VoxCPM2 ships with all fourteen voices of the owner's installed build
+- **Context**: with numbers now spelled out before the runtime (RE-VOICE-018), Ông Khang, Bảo Lâm, Thu Hà, Hạ Vy and
+  Tấn Lộc each read one short story and four sentences with numbers ("Chương 04", dates, times, prices, "2,5 cm").
+- **Decision (owner, 2027-01-01)**: keep those five, and ship every VoxCPM2 voice of the installed build
+  (0.1.29+cb2f485): the fourteen clips here are byte-identical to it. Whoever downloads the VoxCPM2 model gets all
+  fourteen with it, with no separate voice download (RE-VOICE-016).
+- **Known limits**: a Whisper transcript of the samples found no Chinese, but flagged a garbled "2027" (Bảo Lâm) and a few
+  tone slips in the other voices; these are not fixed.
+- **Reversal**: drop a voice from `voices.py`; a new entry here.
+
+## 2026-12-05 · Two VoxCPM2 voices redesigned: Minh Khôi and Bảo Lâm
+- **Context**: the owner heard glitches and an uneven level in Minh Khôi; measured on an 8-sentence cloned read, the old
+  clips gave 17.2 (Minh Khôi) and 4.8 (Bảo Lâm) clicks per minute.
+- **Decision (owner, by listening 2026-12-05)**: new clips designed the 13/11 way (English instruct, `cfg_value` 2.0,
+  a seed whose clip has no clicks, pitch in range and a low noise floor), 0 clicks/min on the same read; gains re-measured
+  against the old clips' cloned level (Minh Khôi 5.4 → 3.4 dB, Bảo Lâm 4.4 → 3.7 dB). Hoàng Nam, Khải Minh, Hà Vy and
+  Hoài Thương keep their old clips: the owner preferred them.
+- **Evidence**: `src/vieneu_reader/speech/voxcpm/voices/{minh-khoi,bao-lam}.wav`, `voices.py`; pins in
+  `scripts/audit-public-release.py`. The voice digest changes, so cached audio of these two voices is re-made.
+- **Reversal**: restore the two clips and gains from git; a new entry here.
+
+## 2026-11-15 · Full Disk Access: a native drag helper beside System Settings
+- **Context**: the pane lists apps by drag, and showing ReadEase in Finder leaves the person to arrange two windows.
+- **Decision**: a non-activating floating AppKit panel (`native/macos/AccessHelper.m`, system frameworks only) beside
+  the Settings window, found through the window list by the Settings process (bundle id) and window bounds, never a
+  title (that needs Screen Recording). It drags the bundle's file URL. A tracked-window timer follows Settings and
+  closes the panel when it closes; a 3-minute limit bounds it. Chosen over a second Tauri window (new capability) and the
+  PermissionFlow plugin (new dependency). `show_access_helper` also takes the close label, so every string has its twin.
+  Outside a bundle it returns false and the Finder reveal remains. Placement maths is a pure C function tested from Rust.
+- **Evidence**: `app/src-tauri/src/access_helper.rs` tests; the `.m` compiles with `-Wall` without warnings.
+- **Reversal**: remove the helper; the Finder reveal alone is the earlier flow. A new entry here.
+
+## 2026-11-15 · Full Disk Access: a read that works is a grant; Relaunch is a quiet fallback
+- **Context**: whether macOS 27 applies Full Disk Access to the running app or only after a restart was not known, and
+  could not be tested without a real grant. The first flow forced a relaunch after every grant.
+- **Decision**: both behaviours work without a test. A successful shelf read after a refusal shows the normal sheet
+  with "Đã cấp quyền." and no relaunch. While still refused after Open Settings, the window leaving and coming back,
+  the row adds a secondary **Khởi động lại**. The reopen note is set when Settings opens (so macOS's own Quit & Reopen
+  also brings the sheet back), cleared on a grant, on a refused relaunch, and on a close while not refused. A reading
+  in progress (the shell's `reading_busy`) makes the first press ask and the second go ahead, in the row itself, because
+  a native confirm needs a new dialog permission. While an export runs (the shell's `export_busy`) Relaunch waits with
+  "Đang xuất file. Khởi động lại khi xong.": Tauri's restart request stays set after the export check holds the app open,
+  so the next ordinary quit would relaunch. The drag helper closes only when System Settings quits; a minimised window or
+  one on another Space keeps it. Accepted: a sheet closed while still refused keeps the reopen note, so returning to the
+  library within 10 minutes opens it once more.
+  The long refusal sentence (`apple.error.not_permitted`) is the row line's hover text.
+- **Evidence**: `app/tests/appleBooksAccess.test.ts`; dev mock `?apple=denied` in light and dark.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · Correction: every local voice loads onnxruntime, and whole means the engine says so
+- **Context**: the entry below says onnxruntime is imported for the English voices. VieNeu, Kokoro and the English
+  fallback all load it, when a voice is loaded rather than at engine start, so the switch covers all of them.
+  Separately, the voice library judged a VieNeu build whole by a byte share, which marked a cut-off build as on this Mac
+  and could read a whole Standard build as unfinished.
+- **Decision**: `model.status` carries `whole` (per build: its model files, the shared codec and its ready marker, the
+  checks `is_model_ready` runs), and the app uses it; the byte share stays only as the fallback for an older engine.
+- **Evidence**: `tests/speech/test_precision.py` (`WholeBuildTests`), `app/tests/voiceLibrary.test.ts` ("whole: ...").
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · onnxruntime's own telemetry is switched off in every engine process
+- **Context**: `PRIVACY.md` says ReadEase sends no telemetry, but the engine imports onnxruntime (English voices), and
+  onnxruntime 1.29 starts its own usage reporting at import (the process goes from 1 to 3 threads). Crash reports show
+  that worker racing interpreter shutdown and aborting the process (exit 134). Whether an event left the Mac was
+  inferred from stack traces, not from traffic.
+- **Decision**: `src/vieneu_reader/__init__.py` sets `ORT_DISABLE_TELEMETRY=1` (a value already set wins) before any
+  module can import onnxruntime; the engine entry imports the package first. Owner approved a short honest release note.
+- **Evidence**: `tests/test_privacy_telemetry.py`; REQ RE-PRIVACY-001.
+- **Reversal**: a new entry here; the promise in `PRIVACY.md` would have to change with it.
+
+## 2026-11-14 · The earlier build is put back only when the app runs and that build is whole
+- **Context**: the entry below says a cancelled or failed download puts the earlier build back. That holds only while the
+  app keeps running (what it remembers is not saved) and only when the earlier build is whole on disk. Otherwise the
+  engine stays on the build that was being fetched, and "the build in use is unchanged" would be false.
+- **Decision (AI default, not owner-confirmed)**: both conditions are the rule. A status that cannot be read counts as
+  not whole: nothing is set back and the engine is not restarted. On that path the note says the download was cancelled
+  (or failed) and asks the person to choose a build in the voice library; after a set-back the plain note stays.
+  Quitting during the download keeps the chosen build until the person chooses again.
+- **Evidence**: `app/tests/modelRemoval.test.ts`; REQ RE-VOICE-021.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · A cancelled VieNeu download puts the earlier build back
+- **Context**: starting a download of the other VieNeu build sets the precision to it and restarts the engine. Cancelled
+  or failed, the Mac stayed configured for a build that was not here: VieNeu could not read after a relaunch until the
+  person switched back. The VoxCPM2 row with whole weights said "Tải chưa xong · 3,2 GB đã về máy" while 85.7 MB was
+  all that was left.
+- **Decision (AI default, not owner-confirmed)**: the download remembers the precision in use when it switched builds;
+  cancel or failure sets it back and restarts the engine (one function taking its engine calls as parameters, so each
+  outcome has a test), success does nothing more, and a failed restore says so. The VoxCPM2 row with whole weights reads
+  "Còn {size}" from `download_bytes`. Only a whole VieNeu build counts as "VieNeu was here" for the quick picker.
+- **Evidence**: `app/tests/modelRemoval.test.ts`, `app/tests/voiceLibrary.test.ts`; REQ RE-VOICE-019, RE-VOICE-021.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · The VoxCPM2 row follows the runtime download
+- **Context**: the engine now reports `runtime_download`, `runtime_current` and a `download_bytes` that adds the runtime
+  archive. The row used to read whole weights as ready and offered Download only on a Mac that already had the runtime.
+- **Decision (AI default, not owner-confirmed)**: the row offers Download (Resume when bytes are on disk) whenever the
+  weights are missing, or a pinned runtime is missing or not the pinned one; it is ready only when the weights are whole
+  and the runtime is usable. `runtime_download` alone is not read as "missing": it stays true once the runtime is here.
+  With no pin (none ships today) a Mac without a runtime keeps the not-available copy. No string states the download
+  size: the row reads it from the status, and the weights phase's progress sentence is shown without the size the
+  engine words it with.
+- **Evidence**: `app/tests/readingSources.test.ts`, `app/tests/voiceLibrary.test.ts`; REQ RE-VOICE-017, RE-VOICE-019,
+  RE-VOICE-023.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · Voice library fixes after review: one accent, stored ids kept, a rollback, the translator asks
+- **Context**: an independent review of the one voice library found that removing a library dropped its stored
+  quick-picker ids, that a failed switch before removing the VieNeu build in use was not rolled back, and that the
+  translator was removed with no confirm.
+- **Decision**: featured voices are added from the model status (a library's engine going from not ready to ready),
+  and no stored id is dropped; the switch needs a spare build whole by its bytes (`model.status` marks only the
+  configured build ready, so half the download size counts as whole: the status counts only the ONNX folder, and a whole Highest build measured 76% of its 625 MB download) and, when any step fails, the precision
+  is set back, the engine restarted and nothing removed; the translator gets the same confirm. Row Download and
+  Resume are neutral so a screen keeps one accent (this overrides the spec's "primary" row button).
+- **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/modelRemoval.test.ts`; REQ RE-VOICE-019 to RE-VOICE-021,
+  RE-PLAY-031.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · The VoxCPM2 runtime is downloaded as one pinned archive
+- **Context**: the runtime (about 420 MB, 87 MB as `tar.xz`) was hand-installed only, so the voices could not ship; the
+  owner picked a separate prerelease tag on the public repo, signed and notarized.
+- **Decision (owner forms 1 and 4)**: each app version pins exactly one runtime (version, SHA-256, sizes in
+  `speech/voxcpm/runtime.py`); the engine fetches it with the weights as one job, unpacks it under the tar `data` filter
+  with its own checks, runs `--version`, swaps it in and writes `ready.json` last. A hand-installed runtime has no marker
+  and counts as absent once a pin exists. The ready line reports the version and the engine refuses another; the
+  cache identity ends `+rt-{version}` with a pin and `+rt-none` without one, so a hand-installed runtime's audio is never
+  replayed as the pinned runtime's; the first published runtime is version "2" because "1" keyed audio made by a
+  hand-installed runtime during development. The runtime server sends replies on a private copy of fd 1 and joins every
+  segment of a sentence. **Nothing is published or pinned yet**: the pin ships empty, so nothing is fetched and the
+  hand-installed runtime keeps working until the owner signs, uploads and pins a build.
+- **Evidence**: `tests/speech/test_voxcpm_runtime.py`, `tests/native/test_voxcpm_server.py`; REQ RE-VOICE-023.
+- **Reversal**: empty the pin; a new entry here.
+
+## 2026-11-14 · One voice library, and Remove always asks
+- **Context**: Voices & models had a block per language with a row per model; the owner asked why one cannot see every
+  voice library and its size in one place, and what happens to voices in use when a library is removed.
+- **Decision (AI defaults except the quick-picker pairs, which the owner chose)**: one list of four rows with the total
+  in its heading; every Remove opens a confirm that names the voices in use; the VieNeu build in use is removed only
+  after the other, whole build has taken over; after a removal the voice falls back to a local voice, never a paid one;
+  a library's featured pair joins the quick picker once when it arrives.
+- **Evidence**: `app/tests/voiceLibrary.test.ts`, `app/tests/voiceShortlist.test.ts`; REQ RE-VOICE-019 to RE-VOICE-022.
+- **Reversal**: a new entry here; the pairs are one table (`FEATURED` in `app/src/ui/voiceShortlist.ts`).
+
+## 2026-11-14 · VoxCPM2 number readings for phones, amounts, ranges and speller failure
+- **Decision (AI defaults, not owner-confirmed)**: a speller failure is logged on stderr and every digit read digit by digit, never sent raw; a phone number is 2-4-digit groups led by "0" with 9-11 digits in all; spaced thousands need two or more groups of three and no "+" in front ("2 500" stays two numbers); a hyphen or en dash between numbers or clocks is "đến"/"to", except after a letter ("Q1-2025") or in a falling pair ("2-1"), which keep it; an English ISO date reads "November fourteenth twenty twenty-six". Evidence: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Reversal: a new entry here.
+
+## 2026-11-14 · VoxCPM2 numbers are spelled before its runtime, with sea_g2p declared
+- **Context**: the VoxCPM2 runtime has no text normaliser and no language parameter, and the reader hands it digits as
+  written; the owner heard "04" read in Chinese. VieNeu spells numbers through sea_g2p (inside the vieneu package), Kokoro
+  through `speech/english/numbers.py`; spelling in `speakable_text` would change every voice, the price estimate and
+  subtitle pairing.
+- **Decision**: the VoxCPM2 engine spells only number spans, per sentence, just before the runtime
+  (`speech/voxcpm/numbers.py`); the sentence's language is read off the sentence with the reading's language as the
+  fallback. **Owner**: `sea-g2p==0.9.1` (the version vieneu already brings) is declared in `pyproject.toml` because the
+  engine now imports it directly. **AI defaults, not owner-confirmed**: "04" drops its zero, "007" and runs of 8+ digits
+  are read digit by digit, a bare "3/4" is a fraction and "14/11" a date, "7:30" keeps sea_g2p's "phút", and "$3.50" is
+  "three dollars fifty".
+- **Evidence**: `tests/speech/test_voxcpm_numbers.py`; REQ RE-VOICE-018. Not yet heard by the owner on the real voice.
+- **Reversal**: drop the `spoken_text` call in `VoxcpmSpeechEngine.stream` and bump `ENGINE_VERSION`; a new entry here.
+
+## 2026-11-14 · The VoxCPM2 runtime is released when idle, even for the saved voice
+- **Context**: since 08/10 the saved voice's model is never released when idle, so the next reading starts at once. The
+  Vietnamese and English models together hold ~1.7 GB; the VoxCPM2 runtime holds about 7 GB. A reader who saved a VoxCPM2
+  voice kept those 7 GB for as long as the app ran, though the engine's own docstring promised they go when idle.
+- **Decision (AI default, not owner-confirmed)**: `_release_idle_models` keeps its saved-voice exemption for the other
+  local models and drops it for VoxCPM2: after 300 s with no VoxCPM2 sentence the runtime stops, and the next sentence
+  starts it again (about 2 s).
+- **Evidence**: `tests/headless/test_server_voxcpm.py` (`test_a_saved_voxcpm_voice_is_released_when_idle`,
+  `test_a_saved_english_voice_is_still_kept_beside_voxcpm`); REQ RE-VOICE-005.
+- **Reversal**: drop the `engine is not self._voxcpm_engine` exception in `headless/server.py`; a new entry here.
+
+## 2026-11-14 · VoxCPM2 is to be downloadable like the other models
+- **Context**: the VoxCPM2 voices speak through a separately built runtime that has no download yet, so Voices & models
+  offers the weights only on a Mac that already has the runtime (RE-VOICE-017).
+- **Decision (owner)**: VoxCPM2 is to be downloadable like the other model options.
+- **AI defaults, not owner-confirmed**: until the runtime has a pinned, reviewed download it is not distributed with a
+  release, and the Voices & models row keeps its current rule.
+- **Evidence**: not built yet; `THIRD_PARTY_NOTICES.md` (runtime not distributed with this release); REQ RE-VOICE-017.
+- **Reversal**: a new entry here.
+
+## 2026-11-14 · The fourteen VoxCPM2 voice clips live in the repository, pinned by hash
+- **Context**: each VoxCPM2 voice is a short designed reference clip (14 WAV files, about 7.9 MB together, not a
+  recording of anyone). Each voice is its clip: the engine cannot speak it without the file.
+- **Decision (owner, "Cho vào repo")**: the clips are committed under `src/vieneu_reader/speech/voxcpm/voices/`, each
+  pinned by SHA-256 in `scripts/audit-public-release.py` like the chimes; provenance in `THIRD_PARTY_NOTICES.md`.
+- **Evidence**: `python3 scripts/audit-public-release.py` (fails on a changed or extra clip);
+  `tests/speech/test_voxcpm_engine.py` (`test_fourteen_named_voices_each_with_its_clip`).
+- **Reversal**: remove the clips and their pins from `scripts/audit-public-release.py`; a new entry here.
 
 ## 2026-11-09 · Preview states become the product's screen IDs
 - **Context**: the owner wants information "từ tài liệu từ spec của sản phẩm cho tới thiết kế thật của nó được đồng nhất với nhau". The
