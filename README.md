@@ -20,9 +20,9 @@ ReadEase reads your books and documents aloud on your Mac: EPUB, PDF, Word, Mark
 
 ## Download ReadEase
 
-### [Download ReadEase 0.1.29 for Apple Silicon Macs - 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.29/ReadEase-0.1.29-arm64.dmg)
+### [Download ReadEase 0.1.30 for Apple Silicon Macs - 131 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.30/ReadEase-0.1.30-arm64.dmg)
 
-Open the `.dmg` and drag **ReadEase** into **Applications**. The app is signed and notarized by Apple, so it opens like any other. There is also a [.zip](https://github.com/wblekhoa/readease/releases/download/v0.1.29/ReadEase-0.1.29-arm64.zip) (117 MB). When a new version is out, the app tells you. Other versions: [Releases](https://github.com/wblekhoa/readease/releases).
+Open the `.dmg` and drag **ReadEase** into **Applications**. The app is signed and notarized by Apple, so it opens like any other. There is also a [.zip](https://github.com/wblekhoa/readease/releases/download/v0.1.30/ReadEase-0.1.30-arm64.zip) (122 MB). When a new version is out, the app tells you. Other versions: [Releases](https://github.com/wblekhoa/readease/releases).
 
 ### Pick a voice
 
@@ -33,6 +33,7 @@ The first screen, **Choose how to read, to begin**, lists the voices. Only what 
 | English | Kokoro, 6 American voices | 330 MB |
 | Vietnamese | VieNeu *Standard*, 20 voices | 330 MB |
 | Vietnamese, best quality | VieNeu *Highest*, about 11 % slower | 625 MB |
+| Vietnamese, storytelling voices | VoxCPM2, 14 voices. Needs 16 GB of memory; the first sentence can take a minute | 3.3 GB |
 | Either, with a paid voice | ElevenLabs, with your own API key | none |
 
 ### System requirements
@@ -42,7 +43,7 @@ The first screen, **Choose how to read, to begin**, lists the voices. Only what 
 | Mac | Apple Silicon (M1 or newer). Intel Macs are not supported |
 | macOS | macOS 15 or newer |
 | Memory | 8 GB works; 16 GB is smoother with both languages |
-| Disk | About 220 MB for the app, plus the voices you pick |
+| Disk | About 290 MB for the app, plus the voices you pick |
 | Internet | To download the app and voices, and to check for updates |
 
 Permissions and troubleshooting: [INSTALL.en.md](INSTALL.en.md).

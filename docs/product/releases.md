@@ -4,8 +4,8 @@ type: release
 product: readease
 title: "ReadEase — Releases"
 status: active
-updated: 2026-12-14
-summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.29, newest first."
+updated: 2027-01-02
+summary: "User-facing changes, shipped REQ-IDs and channel of each ReadEase GitHub release from v0.1.0 to v0.1.30, newest first."
 tags: [area/release, area/updater, surface/macos]
 relations:
   presentedBy: [website:/projects/readease]
@@ -17,7 +17,7 @@ here; REQ-IDs were introduced on 2026-10-10, so only releases whose shipped beha
 The landing page `wblekhoa.github.io/readease` links the newest release at view time, and the author's portfolio presents the
 product at `website:/projects/readease`.
 
-## Next release (not yet shipped)
+## v0.1.30 · 2027-01-02
 - **What changed for users**:
   - Fourteen VoxCPM2 Vietnamese voices, optional: one download of about 3.3 GB under Voices & models brings all of them, on a Mac with Apple silicon and 16 GB of memory. The first sentence after installing can take up to a minute, and the app says so.
   - The speech runtime (onnxruntime) used to start its own usage reporting once a voice loaded, which `PRIVACY.md` says ReadEase does not do; it is now switched off. This should also prevent a rare crash when the engine quits (not yet measured on the shipped app).
@@ -28,8 +28,9 @@ product at `website:/projects/readease`.
   - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
   - The menu bar icon shown while a reading plays is now a one-colour symbol like the other menu bar icons (macOS tints it for light and dark bars) instead of the full-colour app icon
 - **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-016, RE-VOICE-017, RE-VOICE-018, RE-VOICE-023, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
-- **Channel**: not released yet.
-- **Shown in**: GitHub release notes (to add when released).
+- **Verification**: CI (`app`, `engine` on macos-26) green on the PR head before merge (#120).
+- **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.
+- **Shown in**: CHANGELOG.md; GitHub release notes.
 
 ## v0.1.29 · 2026-12-14
 - **What changed for users**:

@@ -20,9 +20,9 @@ ReadEase đọc thành tiếng sách và tài liệu ngay trên máy Mac: EPUB, 
 
 ## Tải và cài
 
-### [Tải ReadEase 0.1.29 cho Mac Apple Silicon - 125 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.29/ReadEase-0.1.29-arm64.dmg)
+### [Tải ReadEase 0.1.30 cho Mac Apple Silicon - 131 MB](https://github.com/wblekhoa/readease/releases/download/v0.1.30/ReadEase-0.1.30-arm64.dmg)
 
-Mở file `.dmg` rồi kéo **ReadEase** vào thư mục **Applications**. App đã được ký và Apple công chứng, nên mở như mọi app khác. Có cả bản [.zip](https://github.com/wblekhoa/readease/releases/download/v0.1.29/ReadEase-0.1.29-arm64.zip) (117 MB). Khi có bản mới, app sẽ báo. Các bản khác: [trang Releases](https://github.com/wblekhoa/readease/releases).
+Mở file `.dmg` rồi kéo **ReadEase** vào thư mục **Applications**. App đã được ký và Apple công chứng, nên mở như mọi app khác. Có cả bản [.zip](https://github.com/wblekhoa/readease/releases/download/v0.1.30/ReadEase-0.1.30-arm64.zip) (122 MB). Khi có bản mới, app sẽ báo. Các bản khác: [trang Releases](https://github.com/wblekhoa/readease/releases).
 
 ### Chọn giọng đọc
 
@@ -32,6 +32,7 @@ Màn đầu tiên, **Chọn cách đọc để bắt đầu**, liệt kê các g
 | --- | --- | --- |
 | Tiếng Việt | VieNeu *Tiêu chuẩn*, 20 giọng | 330 MB |
 | Tiếng Việt, chất lượng cao nhất | VieNeu *Cao nhất*, đọc chậm hơn khoảng 11 % | 625 MB |
+| Tiếng Việt, giọng kể chuyện | VoxCPM2, 14 giọng. Cần máy 16 GB bộ nhớ; câu đầu tiên có thể mất đến một phút | 3,3 GB |
 | Tiếng Anh | Kokoro, 6 giọng Mỹ | 330 MB |
 | Cả hai, bằng giọng trả phí | ElevenLabs, bằng khoá API của bạn | không cần |
 
@@ -42,7 +43,7 @@ Màn đầu tiên, **Chọn cách đọc để bắt đầu**, liệt kê các g
 | Máy Mac | Apple Silicon (M1 trở lên). Không hỗ trợ máy Intel |
 | macOS | macOS 15 trở lên |
 | Bộ nhớ | 8 GB chạy được; 16 GB mượt hơn khi dùng cả hai thứ tiếng |
-| Dung lượng | Khoảng 220 MB cho app, cộng giọng bạn chọn |
+| Dung lượng | Khoảng 290 MB cho app, cộng giọng bạn chọn |
 | Mạng | Để tải app, tải giọng và kiểm tra bản mới |
 
 Cấp quyền và xử lý lỗi: [INSTALL.md](INSTALL.md).

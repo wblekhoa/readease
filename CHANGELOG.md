@@ -4,6 +4,23 @@ Notable changes to ReadEase — Thư Âm. Versions follow the app's own version;
 each Release names the exact commit it was built from in `CFBundleVersion`
 (`<version>+<git sha>`).
 
+## 0.1.30
+
+- Fourteen more Vietnamese voices, optional: VoxCPM2, made for
+  storytelling, with older, younger, northern and southern voices. One
+  download of about 3.3 GB under Voices & models brings all of them, and
+  they run on your Mac. They need Apple silicon and 16 GB of memory. The
+  first sentence after installing can take up to a minute, and the app
+  says so.
+- One voice library: every voice pack is listed with its size. A download
+  that was cut off can be resumed, and removing a pack asks first.
+- The voice list has a search field and no longer runs the height of the
+  window.
+- Apple Books: without Full Disk Access, ReadEase now says so and opens the
+  right page of System Settings, instead of saying Apple Books has no data.
+- The speech runtime's own usage reporting is switched off.
+- The menu bar icon is one colour, like the other menu bar icons.
+
 ## 0.1.29
 
 - Menus no longer get cut off at the bottom of the window. The import
