@@ -67,8 +67,8 @@ class LicenseContractTests(unittest.TestCase):
     def test_both_readmes_name_the_licence_above_the_pitch(self) -> None:
         """A reader decides whether they may use this before they read what it does."""
         for filename, permission in (
-            ("README.md", "phi thương mại"),
-            ("README.en.md", "noncommercial"),
+            ("README.md", "noncommercial"),
+            ("README.vi.md", "phi thương mại"),
         ):
             head = (ROOT / filename).read_text(encoding="utf-8")[:500]
             self.assertIn("PolyForm Noncommercial 1.0.0", head, filename)

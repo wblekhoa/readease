@@ -29,3 +29,6 @@ except the Vietnamese ElevenLabs clip, which uses a public voice-library voice
 (Starter on 07/10/2026), whose terms allow commercial use of the output;
 OpenAI's usage policies ask that AI-generated voices be disclosed as such,
 which the page does by naming the provider and voice beside each player.
+
+Since 2026-12-26 the page no longer plays the two OpenAI clips: the app dropped
+OpenAI voices. The files stay here because the release audit pins them.

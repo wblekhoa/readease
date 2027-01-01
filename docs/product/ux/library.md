@@ -89,7 +89,7 @@ flowchart LR
 |---|---|
 | this file | current truth |
 | `logic/library.md` | rules + REQ-IDs |
-| `README.en.md` § Main features, § Limits | public description |
+| `README.md` § What it does, § Current limitations | public description |
 
 ## Change log
 - 2026-11-15: Apple Books sheet - a floating drag helper beside System Settings (RE-LIB-014); evidence: `app/src-tauri/src/access_helper.rs` placement tests; the drag itself needs a real Mac.

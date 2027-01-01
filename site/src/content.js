@@ -11,7 +11,7 @@ export const content = {
     experience: 'Khám phá giao diện ReadEase', screenshots: 'Ảnh giao diện',
     previews: [
       ['Thư viện', 'Thư viện ReadEase hiển thị ảnh bìa tài liệu, tiến độ đọc và nút mở sách hoặc tài liệu.', 'Mở tài liệu từ thư viện.'],
-      ['Trình đọc', 'Trình đọc ReadEase với hai trang, đoạn đang đọc được gạch chân, hình minh họa và thanh điều khiển.', 'Bấm Đọc tiếp, nghe theo từng đoạn.'],
+      ['Trình đọc', 'Trình đọc ReadEase với mục lục, đoạn đang đọc được gạch chân và thanh điều khiển.', 'Bấm Đọc tiếp, nghe theo từng đoạn.'],
       ['Giọng đọc', 'Bảng giọng đọc với bộ lọc ngôn ngữ, giới tính và nút nghe thử từng giọng.', 'Nghe thử và đổi giọng bất cứ lúc nào.'],
     ],
     tickerLabel: 'Những gì ReadEase đọc được',
@@ -66,7 +66,7 @@ export const content = {
     faq: [
       ['Máy Mac của tôi có dùng được không?', 'Cần Mac Apple Silicon (M1 trở lên), macOS 15 trở lên và 8 GB RAM; 16 GB mượt hơn nếu dùng cả giọng Việt lẫn Anh. Máy Intel không được hỗ trợ. Mở file .dmg, kéo app vào Applications, rồi tải giọng đọc trong app.', 'Xem hướng dẫn cài đặt'],
       ['Có đọc offline được không?', 'Có. Sau khi tải mô hình, giọng VieNeu và Kokoro chạy hoàn toàn trên máy. Chỉ cần mạng lúc tải app và lần chuẩn bị giọng đầu tiên.'],
-      ['Giọng AI bên ngoài thì sao?', 'OpenAI và ElevenLabs là lựa chọn trả phí, chỉ bật khi bạn tự thêm khóa. Đoạn đang đọc được gửi trực tiếp tới nhà cung cấp đó. Dùng giọng local thì nội dung ở lại trên máy.'],
+      ['Giọng AI bên ngoài thì sao?', 'ElevenLabs là lựa chọn trả phí, chỉ bật khi bạn tự thêm khóa. Đoạn đang đọc được gửi thẳng tới ElevenLabs. Dùng giọng local thì nội dung ở lại trên máy.'],
       ['Quét đọc có tự xem màn hình không?', 'Không. ReadEase chỉ lấy phần chữ đã chọn khi bạn bấm phím tắt, cần quyền Trợ năng của macOS. App không tự theo dõi màn hình và chưa hỗ trợ OCR cho trang scan.'],
     ],
     closing: ['Đọc tiếp.', 'Theo cách của bạn.'], latest: 'Phiên bản mới nhất trên GitHub',
@@ -89,7 +89,7 @@ export const content = {
     experience: 'Explore ReadEase', screenshots: 'App screenshots',
     previews: [
       ['Library', 'ReadEase library with document covers, reading progress and the Open a book or document button.', 'Open a document from your library.'],
-      ['Reader', 'ReadEase reader with two pages, the current passage underlined, an illustration and playback controls.', 'Press Continue and listen, passage by passage.'],
+      ['Reader', 'ReadEase reader with the current passage underlined, a pause button beside it and playback controls.', 'Press Continue and listen, passage by passage.'],
       ['Voices', 'Voice selection with language and gender filters and individual voice previews.', 'Preview and switch voices any time.'],
     ],
     tickerLabel: 'What ReadEase reads',
@@ -142,7 +142,7 @@ export const content = {
     faq: [
       ['Will it run on my Mac?', 'You need an Apple Silicon Mac (M1 or newer) with macOS 15+ and 8 GB of memory; 16 GB is smoother with both the Vietnamese and the English voice. Intel Macs are not supported. Open the .dmg, drag the app to Applications, then set up a voice in the app.', 'Read the install guide'],
       ['Does it work offline?', 'Yes. Once a model is downloaded, VieNeu and Kokoro run entirely on your Mac. You only need a connection to get the app and prepare a voice the first time.'],
-      ['What about outside AI voices?', 'OpenAI and ElevenLabs are optional paid providers, enabled only when you add your own key. The passage being read goes directly to that provider. With local voices, your content stays on your Mac.'],
+      ['What about outside AI voices?', 'ElevenLabs is an optional paid provider, enabled only when you add your own key. The passage being read goes straight to ElevenLabs. With local voices, your content stays on your Mac.'],
       ['Does it watch my screen?', "No. ReadEase only copies selected text when you press the shortcut, with macOS Accessibility permission. It doesn't monitor your screen or provide OCR for scanned pages."],
     ],
     closing: ['Keep reading.', 'Your way.'], latest: 'Latest release on GitHub',
