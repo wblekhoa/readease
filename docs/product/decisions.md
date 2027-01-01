@@ -4,13 +4,23 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2026-12-05
+updated: 2027-01-01
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2027-01-01 · VoxCPM2 ships with all fourteen voices of the owner's installed build
+- **Context**: with numbers now spelled out before the runtime (RE-VOICE-018), Ông Khang, Bảo Lâm, Thu Hà, Hạ Vy and
+  Tấn Lộc each read one short story and four sentences with numbers ("Chương 04", dates, times, prices, "2,5 cm").
+- **Decision (owner, 2027-01-01)**: keep those five, and ship every VoxCPM2 voice of the installed build
+  (0.1.29+cb2f485): the fourteen clips here are byte-identical to it. Whoever downloads the VoxCPM2 model gets all
+  fourteen with it, with no separate voice download (RE-VOICE-016).
+- **Known limits**: a Whisper transcript of the samples found no Chinese, but flagged a garbled "2027" (Bảo Lâm) and a few
+  tone slips in the other voices; these are not fixed.
+- **Reversal**: drop a voice from `voices.py`; a new entry here.
 
 ## 2026-12-05 · Two VoxCPM2 voices redesigned: Minh Khôi and Bảo Lâm
 - **Context**: the owner heard glitches and an uneven level in Minh Khôi; measured on an 8-sentence cloned read, the old
