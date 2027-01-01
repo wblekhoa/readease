@@ -339,6 +339,10 @@ def note_reading_of(document: dict[str, Any]) -> str:
     return value if value in NOTE_READINGS else DEFAULT_NOTE_READING
 
 
+class _ReadingStopped(Exception):
+    """Stop arrived while a sentence was still being made."""
+
+
 class _PreparationCancelled(BaseException):
     """A model download the person asked to abandon.
 
@@ -3528,9 +3532,42 @@ class _Session:
             if cached is not None:
                 yield cached
                 return
-        for chunk in self._stream(engine, sentence, voice_id, settings, language):
+        stream = self._stream(engine, sentence, voice_id, settings, language)
+        if engine is self._voxcpm_engine:
+            stream = self._while_answering(engine, stream)
+        for chunk in stream:
             fresh.append(chunk)
             yield chunk
+
+    def _while_answering(self, engine: Any, stream: Iterator[AudioChunk]) -> Iterator[AudioChunk]:
+        """A VoxCPM2 sentence, made off this thread while this one goes on
+        answering. The engine gives nothing until the whole sentence is made,
+        and the first one waits for the runtime to open (up to 46 s measured,
+        past the shell's 30 s): made here, Stop and the library would wait too.
+
+        A stop leaves the worker to finish alone. The engine drops what it
+        makes, and a runtime still opening stays open for the next sentence."""
+
+        made: list[AudioChunk] = []
+        failed: list[BaseException] = []
+        done = threading.Event()
+
+        def make() -> None:
+            try:
+                made.extend(stream)
+            except BaseException as error:  # noqa: BLE001 - raised again below
+                failed.append(error)
+            finally:
+                done.set()
+
+        threading.Thread(target=make, name="voxcpm-sentence", daemon=True).start()
+        while not done.wait(0.05):
+            if self._stop_requested():
+                engine.cancel()
+                raise _ReadingStopped
+        if failed:
+            raise failed[0]
+        yield from made
 
     def _remember_sentence(
         self,
@@ -3815,20 +3852,23 @@ class _Session:
                         if self._spend.would_exceed(cost):
                             self._fail(request_id, "voice_unavailable: budget")
                             return
-                    for chunk in self._sentence_audio(
-                        engine, sentence, voice_id, settings, fresh, language
-                    ):
-                        if self._stop_requested():
-                            stopped = True
-                            break
-                        samples = louder(np.frombuffer(chunk.pcm, dtype=np.float32))
-                        if stretcher is None:
-                            emit(samples.astype(np.float32).tobytes(), from_voice=True)
-                        else:
-                            ready = stretcher.feed(samples)
-                            if ready.size:
-                                emit(ready.astype(np.float32).tobytes(),
-                                     from_voice=True)
+                    try:
+                        for chunk in self._sentence_audio(
+                            engine, sentence, voice_id, settings, fresh, language
+                        ):
+                            if self._stop_requested():
+                                stopped = True
+                                break
+                            samples = louder(np.frombuffer(chunk.pcm, dtype=np.float32))
+                            if stretcher is None:
+                                emit(samples.astype(np.float32).tobytes(), from_voice=True)
+                            else:
+                                ready = stretcher.feed(samples)
+                                if ready.size:
+                                    emit(ready.astype(np.float32).tobytes(),
+                                         from_voice=True)
+                    except _ReadingStopped:
+                        stopped = True
                     if stopped:
                         break
                     if sink is not None:

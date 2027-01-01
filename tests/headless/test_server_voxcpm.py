@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import io
 import json
+import queue
+import threading
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -257,6 +259,87 @@ class VoxcpmLanguageTests(unittest.TestCase):
         self.assertNotEqual(key(voxcpm, "vi"), key(voxcpm, "en"))
         # The other engines key on the sentence as before.
         self.assertEqual(key(english, "vi"), key(english, "en"))
+
+
+class VoxcpmSlowOpeningTests(unittest.TestCase):
+    """RE-VOICE-023: macOS checks the runtime the first time it opens (up to
+    46 s measured). The engine keeps answering all that while, and Stop stops."""
+
+    class Opening(FakeVoxcpm):
+        """Says nothing until `open` is set, as a runtime still starting."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.open, self.asked, self.cancels = threading.Event(), threading.Event(), 0
+
+        def cancel(self) -> None:
+            self.cancels += 1
+
+        def stream(self, text, voice_id, settings, *, language=None):
+            self.asked.set()
+            self.open.wait(10)
+            yield from super().stream(text, voice_id, settings, language=language)
+
+    def setUp(self) -> None:
+        self.voxcpm = self.Opening()
+        self.lines: "queue.Queue[str | None]" = queue.Queue()
+        self.replies: "queue.Queue[dict]" = queue.Queue()
+        replies = self.replies
+
+        class Writer(io.StringIO):
+            def write(self, line: str) -> int:
+                replies.put(json.loads(line))
+                return len(line)
+
+        self.server = threading.Thread(target=serve, args=(iter(self.lines.get, None), Writer(), FakeVietnamese()),
+                                       kwargs={"voxcpm_engine": self.voxcpm}, daemon=True)
+        self.server.start()
+        self.addCleanup(self._finish)
+        self.say(1, "read", text=VIETNAMESE, voice_id="voxcpm:thu-ha")
+        self.assertTrue(self.voxcpm.asked.wait(5))
+
+    def _finish(self) -> None:
+        self.voxcpm.open.set()
+        self.lines.put(None)
+        self.server.join(10)
+        self.assertFalse(self.server.is_alive())
+
+    def say(self, request_id: int, method: str, **params) -> None:
+        self.lines.put(json.dumps({"id": request_id, "method": method, "params": params}))
+
+    def reply_to(self, request_id: int) -> dict:
+        while True:
+            reply = self.replies.get(timeout=2)
+            if reply.get("id") == request_id and "ok" in reply:
+                return reply
+
+    def test_other_requests_are_answered_while_the_voice_opens(self) -> None:
+        self.say(2, "ping")
+        self.assertTrue(self.reply_to(2)["ok"])
+        self.voxcpm.open.set()
+        self.assertEqual(self.reply_to(1)["result"]["stopped"], False)
+
+    def test_stop_ends_the_reading_before_the_voice_has_opened(self) -> None:
+        self.say(2, "stop")
+        self.assertTrue(self.reply_to(2)["result"]["stopped"])
+        ended = self.reply_to(1)["result"]
+        self.assertEqual((ended["stopped"], ended["voiced_frames"]), (True, 0))
+        self.assertEqual(self.voxcpm.cancels, 1)
+        # The stop was for that reading: the next one speaks.
+        self.voxcpm.open.set()
+        self.say(3, "read", text=VIETNAMESE, voice_id="voxcpm:thu-ha")
+        self.assertEqual(self.reply_to(3)["result"]["stopped"], False)
+
+    def test_a_voice_that_cannot_open_fails_the_reading_with_its_reason(self) -> None:
+        def broken(*_, **__):
+            raise RuntimeError("Không khởi động được giọng VoxCPM2.")
+            yield
+
+        self.voxcpm.open.set()
+        self.reply_to(1)
+        self.voxcpm.stream = broken
+        self.say(4, "read", text=VIETNAMESE, voice_id="voxcpm:thu-ha")
+        self.assertIn("Không khởi động được giọng VoxCPM2.", self.reply_to(4)["error"])
 
 
 class VoxcpmIdleReleaseTests(unittest.TestCase):
