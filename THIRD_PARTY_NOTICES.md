@@ -149,8 +149,9 @@ Fourteen short clips give the VoxCPM2 voices their sound
 speaker, then chosen by the maintainer by ear. They are not recordings of
 anyone. The VoxCPM2 model and its runtime are not in the bundle: the weights
 are downloaded on request onto the reader's Mac (`legal/MODEL_PROVENANCE.md`),
-and the runtime, `voxcpm-server`, is built separately
-(`scripts/build-voxcpm-runtime.sh`) and not distributed with this release.
+and so is the runtime, `voxcpm-server`, built separately
+(`scripts/build-voxcpm-runtime.sh`). That download carries its own third-party
+inventory and licence texts in `voxcpm-server/Legal/`.
 The public-release audit pins each clip by hash, like the chimes.
 
 ### Optional, off by default, never bundled

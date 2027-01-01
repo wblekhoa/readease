@@ -61,3 +61,9 @@ export function playback(state: Playback, event: PlaybackEvent): Playback {
       return { reading: "idle", warming: false, error: event.error ?? null };
   }
 }
+
+/** What the status says until the first audio. macOS checks the VoxCPM2
+ * runtime the first time it opens: 14 to 46 s measured, then about 2 s. */
+export function warmingKey(voiceId: string): "player.warming" | "player.warming_voxcpm" {
+  return voiceId.startsWith("voxcpm:") ? "player.warming_voxcpm" : "player.warming";
+}

@@ -4,13 +4,23 @@ type: decision
 product: readease
 title: "ReadEase — Decisions"
 status: active
-updated: 2027-01-01
+updated: 2027-01-02
 summary: "Append-only record of why ReadEase is built as it is: noncommercial licence, Tauri shell over a Python engine, own-key paid voices, signing, on-device voices and memory, bundle id, audio export, pronunciations and the default voice."
 tags: [area/voice, area/audio, area/release, area/signing, stack/tauri, stack/python, surface/macos]
 ---
 # ReadEase — Decisions (append-only, newest first)
 
 Entries before 2026-10-10 are reconstructed from commits, the CHANGELOG and docs in this repo; each cites its source.
+
+## 2027-01-02 · VoxCPM2 runtime 2 is published and pinned
+- **Context**: the download of 2026-11-14 had an empty pin, so nobody could fetch the runtime.
+- **Decision (owner, "Đăng gói lên GitHub")**: runtime 2 is public as the prerelease `voxcpm-runtime-2`, signed with the
+  Developer ID and notarized; the app pins its address, SHA-256 and sizes. It leaves out soundfile and sounddevice, so it
+  carries no LGPL library, and is built with the macOS 15 MLX wheels from a hash-locked requirements file.
+- **AI default, not owner-confirmed**: the wording of the first-open message ("Lần đầu có thể mất đến một phút").
+- **Evidence**: a download into an empty data folder listed 14 voices and all 14 spoke; cancel and Remove left nothing
+  behind; the archive fetched back from GitHub matched the pin. Not tested on a 16 GB Mac or on macOS 15. REQ RE-VOICE-023.
+- **Reversal**: empty the pin; a new entry here. Never replace the file under a published tag: publish the next version.
 
 ## 2027-01-01 · VoxCPM2 ships with all fourteen voices of the owner's installed build
 - **Context**: with numbers now spelled out before the runtime (RE-VOICE-018), Ông Khang, Bảo Lâm, Thu Hà, Hạ Vy and

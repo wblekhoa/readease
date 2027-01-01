@@ -96,7 +96,7 @@ import {
   SidebarIcon,
   CloseIcon,
 } from "./ui/icons";
-import { IDLE, playback } from "./ui/playback";
+import { IDLE, playback, warmingKey } from "./ui/playback";
 import {
   DEFAULT_READING_SIZE,
   READING_SIZES,
@@ -2639,7 +2639,7 @@ export default function App() {
                     ? text("player.paused_state")
                     : player.warming
                       ? (bookTranslating ? text("translation.book_translating", { done: bookTranslating.done, total: bookTranslating.total })
-                        : text(translating ? "translation.translating" : "player.warming"))
+                        : text(translating ? "translation.translating" : warmingKey(voiceId)))
                       : origin?.kind === "book"
                         ? text("player.reading_book", { title: origin.book.title })
                         : origin?.kind === "external"

@@ -19,6 +19,7 @@ product at `website:/projects/readease`.
 
 ## Next release (not yet shipped)
 - **What changed for users**:
+  - Fourteen VoxCPM2 Vietnamese voices, optional: one download of about 3.3 GB under Voices & models brings all of them, on a Mac with Apple silicon and 16 GB of memory. The first sentence after installing can take up to a minute, and the app says so.
   - The speech runtime (onnxruntime) used to start its own usage reporting once a voice loaded, which `PRIVACY.md` says ReadEase does not do; it is now switched off. This should also prevent a rare crash when the engine quits (not yet measured on the shipped app).
   - The voice library now asks the engine whether a Vietnamese build is whole, instead of guessing from its size: a download cut off partway reads as unfinished with **Tải tiếp**, and a whole Standard build never does. After a cancelled download on a Mac with no usable Vietnamese build, the note no longer asks the person to choose one.
   - Apple Books sync on a Mac that has not granted Full Disk Access now says so, with a button to open the right System Settings pane, instead of claiming Apple Books has no data.
@@ -26,7 +27,7 @@ product at `website:/projects/readease`.
   - Opening Full Disk Access from the Apple Books sheet now also shows a small floating panel beside System Settings with the ReadEase icon to drag into the list (not yet tried against a real drag).
   - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
   - The menu bar icon shown while a reading plays is now a one-colour symbol like the other menu bar icons (macOS tints it for light and dark bars) instead of the full-colour app icon
-- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
+- **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-016, RE-VOICE-017, RE-VOICE-018, RE-VOICE-023, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
 - **Channel**: not released yet.
 - **Shown in**: GitHub release notes (to add when released).
 

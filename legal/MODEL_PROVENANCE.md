@@ -27,8 +27,11 @@ The VoxCPM2 voices are optional too: the weights are downloaded only when the
 reader asks under Voices & models, every file is checked against the hash
 pinned in code before the ready marker is written, and Remove deletes them.
 They are spoken by `voxcpm-server`, a runtime built separately
-(`scripts/build-voxcpm-runtime.sh`); the app does not download it and it is
-not distributed with this release. The upstream VoxCPM2 card forbids use for impersonation, fraud or
+(`scripts/build-voxcpm-runtime.sh`), signed and notarized, and published on
+this repository's `voxcpm-runtime-2` release. The app downloads it with the
+weights and checks it against the SHA-256 pinned in
+`src/vieneu_reader/speech/voxcpm/runtime.py`; the licences of what it contains
+are in its own `Legal` folder. The upstream VoxCPM2 card forbids use for impersonation, fraud or
 disinformation and asks that generated speech be labelled as AI-made.
 
 One small model ships **inside** the bundle rather than being downloaded: the

@@ -986,6 +986,7 @@ export const TEXT = {
   "language.en": ["tiếng Anh", "English"],
   "reader.selection": ["Đọc phần đã chọn", "Read selection"],
   "player.warming": ["Đang chuẩn bị giọng đọc…", "Preparing the voice…"],
+  "player.warming_voxcpm": ["Đang mở giọng VoxCPM2… Lần đầu có thể mất đến một phút.", "Opening the VoxCPM2 voice… The first time can take up to a minute."],
   /* What a screen reader hears when the reading changes state (HIG 4.2).
      Six sentences, and no more: a live region that speaks on every change
      is a live region people turn off. */

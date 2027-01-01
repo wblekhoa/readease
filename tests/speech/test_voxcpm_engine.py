@@ -120,6 +120,11 @@ class ReadyModel:
 
 class EngineCase(unittest.TestCase):
     def setUp(self):
+        # The fake runtimes here are side-loaded, which counts only without a
+        # pin; a test about the pinned one pins its own.
+        unpinned = mock.patch.multiple(voxcpm.runtime, URL="", SHA256="", BYTES=0, UNPACKED_BYTES=0)
+        unpinned.start()
+        self.addCleanup(unpinned.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.models = Path(folder.name)

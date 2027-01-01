@@ -32,6 +32,15 @@ maintains: the engine's components are read from PyInstaller's table of
 contents for the frozen sidecar, the host's from `Cargo.lock`. A component
 with no licence text to ship stops the build.
 
+## The VoxCPM2 runtime, a separate download
+
+`voxcpm-server` is not in the bundle. A reader who asks for the VoxCPM2 voices
+downloads it from this repository's `voxcpm-runtime-<version>` prerelease, next
+to the weights. It is built, signed and notarized by
+`scripts/build-voxcpm-runtime.sh` from `native/voxcpm-server/requirements.lock`
+and carries `THIRD_PARTY_INVENTORY.md` and `THIRD_PARTY_LICENSES.txt` in its own
+`Legal/` folder, generated from what was frozen. It contains no LGPL library.
+
 ## Obligations this build meets, and how
 
 - **MIT / BSD / ISC / Zlib** (most of the graph): the licence text and the

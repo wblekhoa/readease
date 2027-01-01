@@ -2,11 +2,10 @@
 `voxcpm-server` (scripts/build-voxcpm-runtime.sh).
 
 Each app version pins exactly one runtime: its version, address, SHA-256, size
-and unpacked size are the constants below. NO RUNTIME IS PUBLISHED YET, so the
-pin is empty: `has_pin()` is false, nothing is ever fetched, and a runtime put
-on this Mac by hand keeps working under the old rule (an executable file).
-Once a pin ships, a runtime counts as installed only when its `ready.json`
-equals the pin.
+and unpacked size are the constants below. A runtime counts as installed only
+when its `ready.json` equals the pin. With an empty pin `has_pin()` is false,
+nothing is ever fetched, and a runtime put on this Mac by hand works under the
+old rule (an executable file).
 
 Install is one safe sequence: fetch through the shared hash-checking fetcher,
 unpack into `voxcpm-runtime/.staging-*` (the `data` tar filter, our own checks
@@ -40,7 +39,7 @@ from vieneu_reader.speech.voxcpm.model import (
     DISK_MESSAGE, FAILED_MESSAGE, MISMATCH_MESSAGE, NO_RUNTIME_MESSAGE, START_MESSAGE, VoxcpmModelError,
 )
 
-# ---- the pin: nothing published yet -----------------------------------------
+# ---- the pin ----------------------------------------------------------------
 
 #: What `voxcpm-server --version` prints and the ready line reports. The frozen
 #: server carries its own copy (native/voxcpm-server/voxcpm_server.py); a test
@@ -48,13 +47,13 @@ from vieneu_reader.speech.voxcpm.model import (
 #: one is "2": "1" keyed the audio of a hand-installed runtime (`+rt-1`) for a
 #: while, and a published "1" would replay it.
 RUNTIME_VERSION = "2"
-URL = ""
-SHA256 = ""
+URL = "https://github.com/wblekhoa/readease/releases/download/voxcpm-runtime-2/voxcpm-runtime-2-arm64.tar.xz"
+SHA256 = "f0f02004ecb31bc7d19e7f5462c655f864e27311488f5894bb40281f63f77bc0"
 #: The archive's size, for the progress bar and the disk check.
-BYTES = 0
+BYTES = 79_982_796
 #: The sum of its regular files' sizes once unpacked (the build script prints
 #: it), for the disk check and the unpack's size cap.
-UNPACKED_BYTES = 0
+UNPACKED_BYTES = 361_243_629
 
 #: Tests may point the fetch at a local server. Only the address: the hash is
 #: the constant above, never read from the environment.

@@ -260,7 +260,7 @@ class VoxcpmSpeechEngine:
         pinned = self.has_runtime_pin
         if not pinned and not self.is_runtime_ready:
             # Checked first: weights without the runtime are 3.2 GB that
-            # cannot speak, and there is no runtime to download yet.
+            # cannot speak, and this build has no runtime to download.
             raise VoxcpmModelError(NO_RUNTIME_MESSAGE)
         need_runtime = pinned and not self.runtime_current
         weights = int(self._model.remaining_bytes())

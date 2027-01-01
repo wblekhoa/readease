@@ -1,7 +1,6 @@
 """The pinned VoxCPM2 runtime: fetched, checked, unpacked safely and versioned.
 
-No pin ships yet (URL and hash are empty), so every install here injects a pin
-by patching the module constants and a fetcher that copies a local archive.
+Every install here replaces the shipped pin with one of its own, by patching the module constants and a fetcher that copies a local archive.
 Nothing touches the network, and the hash is only ever the patched constant.
 """
 
@@ -180,12 +179,19 @@ class RuntimeTestCase(unittest.TestCase):
 
 
 class PinTests(RuntimeTestCase):
-    def test_A4_this_build_ships_no_pin_and_so_fetches_nothing(self):
-        # The constants as committed: nothing published yet.
-        self.assertEqual((runtime.URL, runtime.SHA256, runtime.BYTES, runtime.UNPACKED_BYTES), ("", "", 0, 0))
-        self.assertFalse(runtime.has_pin())
+    def test_A4_this_build_pins_the_published_runtime_at_its_own_release_tag(self):
+        # The tag names the version, so a new runtime cannot keep an old address.
+        self.assertTrue(runtime.has_pin())
+        self.assertEqual(
+            runtime.URL,
+            "https://github.com/wblekhoa/readease/releases/download/"
+            f"voxcpm-runtime-{runtime.RUNTIME_VERSION}/voxcpm-runtime-{runtime.RUNTIME_VERSION}-arm64.tar.xz")
+        self.assertGreater(runtime.UNPACKED_BYTES, runtime.BYTES)
+
+    def test_A4_without_a_pin_nothing_is_fetched(self):
         fetch = mock.Mock()
-        with self.assertRaises(voxcpm_model.VoxcpmModelError):
+        with mock.patch.multiple(runtime, URL="", SHA256="", BYTES=0, UNPACKED_BYTES=0), \
+                self.assertRaises(voxcpm_model.VoxcpmModelError):
             runtime.install(self.models, lambda fraction: None, fetch=fetch)
         fetch.assert_not_called()
         self.assertFalse(self.root.exists())
@@ -220,7 +226,8 @@ class PinTests(RuntimeTestCase):
 
     def test_A4_an_address_override_without_a_pinned_hash_still_fetches_nothing(self):
         fetch = mock.Mock()
-        with mock.patch.dict(os.environ, {runtime.URL_ENV: "http://127.0.0.1:8765/x.tar.xz"}):
+        with mock.patch.dict(os.environ, {runtime.URL_ENV: "http://127.0.0.1:8765/x.tar.xz"}), \
+                mock.patch.multiple(runtime, URL="", SHA256="", BYTES=0, UNPACKED_BYTES=0):
             self.assertFalse(runtime.has_pin())
             with self.assertRaises(voxcpm_model.VoxcpmModelError):
                 runtime.install(self.models, lambda fraction: None, fetch=fetch)
@@ -273,6 +280,7 @@ class ReadyTests(RuntimeTestCase):
         (self.root / runtime.EXECUTABLE).chmod(0o644)
         self.assertFalse(runtime.is_current(self.models))
 
+    @mock.patch.multiple(runtime, URL="", SHA256="", BYTES=0, UNPACKED_BYTES=0)
     def test_A6_with_no_pin_the_executable_bit_still_decides(self):
         self.assertFalse(runtime.is_current(self.models))
         self.side_load()

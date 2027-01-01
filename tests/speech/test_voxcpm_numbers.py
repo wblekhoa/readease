@@ -23,7 +23,7 @@ from vieneu_reader.domain.prosody import speakable_text
 from vieneu_reader.speech.cache import audio_cache_key
 from vieneu_reader.speech.contracts import SynthesisSettings
 from vieneu_reader.speech.voxcpm import engine as voxcpm
-from vieneu_reader.speech.voxcpm import numbers
+from vieneu_reader.speech.voxcpm import numbers, runtime
 
 from tests.speech.test_voxcpm_engine import ReadyModel
 
@@ -187,6 +187,10 @@ class RecordingRuntime:
 class NumbersReachTheRuntimeSpelledTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        # The recording runtime is side-loaded: it counts only without a pin.
+        unpinned = mock.patch.multiple(runtime, URL="", SHA256="", BYTES=0, UNPACKED_BYTES=0)
+        unpinned.start()
+        cls.addClassCleanup(unpinned.stop)
         cls.runtime = RecordingRuntime()
 
     @classmethod
