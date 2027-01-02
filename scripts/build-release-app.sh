@@ -318,6 +318,13 @@ if [[ -n "$developer_id" ]]; then
   # that ditto keeps. The bundle contract already refuses those names; this is
   # the same promise tested for real. Finder needs the Automation permission,
   # so a Mac that refuses it is told, not failed.
+  # Finder finds a volume by name, so a second mounted "ReadEase" image would
+  # be the one it copies and this would judge the wrong build.
+  if [[ "$dmg_mount" != "/Volumes/ReadEase" ]]; then
+    hdiutil detach "$dmg_mount" -quiet || true
+    echo "DMG_VERIFY_FAILED: another ReadEase disk image is mounted; eject it and build again" >&2
+    exit 1
+  fi
   finder_dir="$(mktemp -d)"
   finder_verdict="skipped"
   if osascript -e 'on run a' \
