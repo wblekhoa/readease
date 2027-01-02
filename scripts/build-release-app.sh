@@ -299,6 +299,18 @@ if [[ -n "$developer_id" ]]; then
     exit 1
   fi
   dmg_verdict="$(codesign --verify --verbose=2 --strict "$dmg_mount/ReadEase.app" 2>&1 || true)"
+  # And as a person installs it: dragged out by Finder, which rewrites names
+  # that ditto keeps. The bundle contract already refuses those names; this is
+  # the same promise tested for real. Finder needs the Automation permission,
+  # so a Mac that refuses it is told, not failed.
+  finder_dir="$(mktemp -d)"
+  finder_verdict="skipped"
+  if osascript -e 'on run a' \
+      -e 'tell application "Finder" to duplicate (POSIX file (item 1 of a) as alias) to (POSIX file (item 2 of a) as alias)' \
+      -e 'end run' "$dmg_mount/ReadEase.app" "$finder_dir" >/dev/null 2>&1; then
+    finder_verdict="$(codesign --verify --deep --strict --verbose=2 "$finder_dir/ReadEase.app" 2>&1 || true)"
+  fi
+  rm -rf "$finder_dir"
   hdiutil detach "$dmg_mount" -quiet || true
   if ! grep -q "valid on disk" <<<"$dmg_verdict"; then
     printf '%s\n' "$dmg_verdict" | head -20 | sed 's/^/    /' >&2
@@ -306,6 +318,15 @@ if [[ -n "$developer_id" ]]; then
     exit 1
   fi
   echo "    valid on disk"
+  if [[ "$finder_verdict" == "skipped" ]]; then
+    echo "    Finder copy NOT checked: Finder would not run the copy" >&2
+  elif ! grep -q "valid on disk" <<<"$finder_verdict"; then
+    printf '%s\n' "$finder_verdict" | head -20 | sed 's/^/    /' >&2
+    echo "FINDER_COPY_FAILED: dragged to Applications, $dmg would open as damaged" >&2
+    exit 1
+  else
+    echo "    valid after a Finder copy"
+  fi
 
   codesign --sign "$developer_id" --timestamp "$dmg"
   if [[ "${READEASE_SKIP_NOTARY:-0}" != "1" ]]; then

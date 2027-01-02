@@ -90,6 +90,21 @@ class BundleContractTests(unittest.TestCase):
             text=True,
         )
 
+    def test_every_file_name_survives_a_finder_copy(self) -> None:
+        """Finder rewrites accented names (NFC to NFD) as it copies.
+
+        The signature seals names byte for byte, so one accented name turns a
+        notarized app into "ReadEase is damaged" the moment someone drags it
+        to Applications (0.1.29, found 02/01/2027). Plain ASCII cannot change.
+        """
+
+        accented = sorted(
+            str(path.relative_to(BUNDLE))
+            for path in BUNDLE.rglob("*")
+            if not path.name.isascii()
+        )
+        self.assertEqual(accented, [])
+
     def test_required_assets_are_bundled_but_models_are_not(self) -> None:
         notices = list(BUNDLE.rglob("THIRD_PARTY_NOTICES.md"))
         voice_assets = list(BUNDLE.rglob("voices_v3_turbo.json"))

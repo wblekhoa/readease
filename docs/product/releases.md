@@ -27,6 +27,7 @@ product at `website:/projects/readease`.
   - Opening Full Disk Access from the Apple Books sheet now also shows a small floating panel beside System Settings with the ReadEase icon to drag into the list (not yet tried against a real drag).
   - The voice dropdown in the reading settings is at most 28 rem tall instead of running the height of the window, and with more than 8 voices it has a search field ("Tìm giọng") at the top.
   - The menu bar icon shown while a reading plays is now a one-colour symbol like the other menu bar icons (macOS tints it for light and dark bars) instead of the full-colour app icon
+  - Dragging ReadEase from the disk image to Applications no longer ends in "ReadEase is damaged" (reproduced with 0.1.29 on macOS 27.2.1): the SDK's accented sample files, whose names Finder rewrites, are no longer bundled, and the release build now checks a Finder copy.
 - **REQ-IDs shipped**: RE-PRIVACY-001, RE-VOICE-016, RE-VOICE-017, RE-VOICE-018, RE-VOICE-023, RE-VOICE-024, RE-LIB-012, RE-LIB-013, RE-LIB-014.
 - **Verification**: CI (`app`, `engine` on macos-26) green on the PR head before merge (#120).
 - **Channel**: GitHub release with Developer ID signature, notarization and in-app updater.

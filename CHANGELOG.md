@@ -20,6 +20,10 @@ each Release names the exact commit it was built from in `CFBundleVersion`
   right page of System Settings, instead of saying Apple Books has no data.
 - The speech runtime's own usage reporting is switched off.
 - The menu bar icon is one colour, like the other menu bar icons.
+- Installing by dragging ReadEase to Applications works again. On macOS 27
+  a copy of 0.1.29 made that way could be refused as "damaged": Finder
+  rewrote the accented names of sample files the app did not need. Those
+  files are gone.
 
 ## 0.1.29
 

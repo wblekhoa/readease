@@ -76,6 +76,12 @@ uv run pyinstaller \
   --exclude-module perth \
   scripts/engine_entry.py
 
+# The SDK's sample recordings, which nothing loads: the built-in voices come
+# from assets/voices_v3_turbo.json. Their names carry Vietnamese accents that
+# Finder rewrites on copy, which breaks the app's signature ("ReadEase is
+# damaged", 02/01/2027). The bundle contract refuses any such name.
+rm -rf dist/readease-engine/_internal/vieneu/assets/samples
+
 mkdir -p "$(dirname "$out")"
 mv dist/readease-engine "$out"
 

@@ -41,7 +41,7 @@ class PackagePreparationTests(unittest.TestCase):
         self.assertIn("package-license-payload.py", build)
         self.assertIn("tests.packaging.test_bundle_contract", build)
         # Each one stops the script rather than being reported and ignored.
-        for gate in ("MACOS_FLOOR_FAILED", "CONTRACT_FAILED", "SIGN_FAILED"):
+        for gate in ("MACOS_FLOOR_FAILED", "CONTRACT_FAILED", "SIGN_FAILED", "FINDER_COPY_FAILED"):
             self.assertIn(gate, build, gate)
 
     def test_the_public_audit_scans_everything_the_repository_publishes(self) -> None:
