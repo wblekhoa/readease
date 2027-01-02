@@ -111,7 +111,22 @@ if [[ "${READEASE_ADHOC:-0}" == "1" ]]; then developer_id=""; fi
 
 if [[ -n "$developer_id" ]]; then
   echo "==> signing with \"$developer_id\" (hardened runtime, timestamp)"
-  sign=(codesign --force --options runtime --timestamp --sign "$developer_id")
+  # Each signature asks Apple's timestamp server, and on 02/01/2027 about one
+  # request in twenty went unanswered: over 130 files no build could finish,
+  # and the error was thrown away. So a file is tried up to six times, and a
+  # final failure says why. An unstamped signature is never accepted.
+  sign() {
+    local attempt answer
+    for attempt in 1 2 3 4 5 6; do
+      if answer="$(codesign --force --options runtime --timestamp --sign "$developer_id" "$@" 2>&1)"; then
+        return 0
+      fi
+      grep -q "timestamp" <<<"$answer" || break
+      sleep 2
+    done
+    printf 'SIGN_FAILED after %s tries: %s\n' "$attempt" "$answer" >&2
+    return 1
+  }
   # Inside-out, never --deep: every Mach-O the sidecar carries gets its own
   # signature first, then the sidecar executable with its entitlements, then
   # the bundle, which seals the host executable and everything under it.
@@ -123,13 +138,13 @@ if [[ -n "$developer_id" ]]; then
   while IFS= read -r -d '' file; do
     case "$(xxd -p -l 4 "$file" 2>/dev/null)" in
       cffaedfe|cefaedfe|feedface|feedfacf|cafebabe|bebafeca)
-        "${sign[@]}" "$file" 2>/dev/null; signed=$((signed + 1)) ;;
+        sign "$file"; signed=$((signed + 1)) ;;
     esac
   done < <(find "$engine_dir/_internal" -type f ! -name '*.py' ! -name '*.pyc' -print0)
-  "${sign[@]}" --entitlements app/src-tauri/entitlements/engine.plist "$engine_dir/readease-engine"
+  sign --entitlements app/src-tauri/entitlements/engine.plist "$engine_dir/readease-engine"
   echo "    $((signed + 1)) Mach-O files in the sidecar"
-  "${sign[@]}" "$app/Contents/Resources/translator/llama-server"
-  "${sign[@]}" "$app"
+  sign "$app/Contents/Resources/translator/llama-server"
+  sign "$app"
 else
   echo "==> re-signing ad hoc (no Developer ID identity in the keychain)"
   codesign --force --deep --sign - "$app"
@@ -328,7 +343,7 @@ if [[ -n "$developer_id" ]]; then
     echo "    valid after a Finder copy"
   fi
 
-  codesign --sign "$developer_id" --timestamp "$dmg"
+  sign "$dmg"
   if [[ "${READEASE_SKIP_NOTARY:-0}" != "1" ]]; then
     echo "==> notarizing the disk image"
     notarize_wait "$dmg"
